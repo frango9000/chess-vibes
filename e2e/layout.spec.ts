@@ -19,6 +19,7 @@ const SIZES: readonly Size[] = [
   { width: 768, height: 1024 },
   { width: 1280, height: 800 },
   { width: 740, height: 360 },
+  { width: 671, height: 1042 },
 ];
 
 const BUTTON_IDS: readonly string[] = ['take-back', 'resign', 'new-game'];
@@ -74,6 +75,33 @@ test.describe('layout', () => {
       for (const id of BUTTON_IDS) {
         expectInside(await boxOf(page.getByTestId(id)), size);
       }
+    });
+
+    test(`should draw the board outline flush with the squares when the screen is ${label}`, async ({
+      page,
+    }) => {
+      await openSeededGame(page, size);
+
+      const outlined: Box | null = await page.evaluate((): Box | null => {
+        const candidates: readonly Element[] = [
+          ...document.querySelectorAll('app-board, app-board *'),
+        ];
+        const found: Element | undefined = candidates.find(
+          (element: Element): boolean => getComputedStyle(element).outlineStyle !== 'none',
+        );
+        if (found === undefined) {
+          return null;
+        }
+        const rect: DOMRect = found.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      });
+      const squares: Box = await boxOf(page.getByTestId('board').locator('cg-board'));
+
+      expect(outlined).not.toBeNull();
+      expect(Math.abs((outlined as Box).x - squares.x)).toBeLessThanOrEqual(SUBPIXEL);
+      expect(Math.abs((outlined as Box).y - squares.y)).toBeLessThanOrEqual(SUBPIXEL);
+      expect(Math.abs((outlined as Box).width - squares.width)).toBeLessThanOrEqual(SUBPIXEL);
+      expect(Math.abs((outlined as Box).height - squares.height)).toBeLessThanOrEqual(SUBPIXEL);
     });
   }
 

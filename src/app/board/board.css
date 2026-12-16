@@ -10,6 +10,12 @@ app-board .board-host {
   height: 100%;
 }
 
+/* chessground shrinks cg-container to a multiple of 8 device pixels, so the outline goes on it,
+   not on the host, or a gap shows on the right and bottom. */
+app-board cg-container {
+  outline: 2px solid var(--ink);
+}
+
 app-board cg-board {
   background-color: var(--board-dark, #b7b1a4);
   background-image: conic-gradient(
