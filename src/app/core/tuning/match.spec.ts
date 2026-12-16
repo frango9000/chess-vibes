@@ -204,17 +204,21 @@ describe('playGame', () => {
     expect(calls.count).toBe(7);
   });
 
-  it('should not adjudicate when the lead is lost before ten plies have passed', async () => {
-    const white: Mover = scripted(['e2e4', 'g1f3', 'f3h4', 'h4f5', 'f5g3', 'g3e2', 'e2c3']);
-    const black: Mover = scripted(['e7e5', 'd8h4', 'g8f6', 'f6h5']);
-
-    const outcome: Promise<Awaited<ReturnType<typeof playGame>>> = playGame(
-      white,
-      black,
-      NEVER_USED,
+  it('should start counting ten plies again when Black regains material and White restores the lead', async () => {
+    const calls: { count: number } = { count: 0 };
+    const white: Mover = counting(
+      scripted(['e2e4', 'g1f3', 'f3h4', 'd2d4', 'd1d4', 'd4d3', 'h4f3', 'f3d2', 'd2b3']),
+      calls,
+    );
+    const black: Mover = counting(
+      scripted(['e7e5', 'd8h4', 'b8c6', 'e5d4', 'c6b8', 'b8c6', 'c6b8', 'b8c6', 'c6b8']),
+      calls,
     );
 
-    await expect(outcome).rejects.toThrow('script ran out');
+    const result: Awaited<ReturnType<typeof playGame>> = await playGame(white, black, NEVER_USED);
+
+    expect(result).toBe('w');
+    expect(calls.count).toBe(18);
   });
 
   it('should return draw when the game reaches the ply cap', async () => {

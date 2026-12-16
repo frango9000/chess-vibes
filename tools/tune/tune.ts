@@ -26,33 +26,52 @@ function scoreOf(score: SeriesScore, countsDraws: boolean): number {
   return score.wins + (countsDraws ? score.draws / 2 : 0);
 }
 
+interface BuiltSeries {
+  readonly series: Series;
+  readonly engines: readonly UciClient[];
+}
+
 async function startEngine(): Promise<UciClient> {
   const client: UciClient = new UciClient(createNodeTransport());
-  await client.init();
+  try {
+    await client.init();
+  } catch (error: unknown) {
+    client.dispose();
+    throw error;
+  }
   return client;
 }
 
-async function buildSeries(pair: Pair, engines: UciClient[]): Promise<Series> {
+async function startSecondEngine(first: UciClient): Promise<UciClient> {
+  try {
+    return await startEngine();
+  } catch (error: unknown) {
+    first.dispose();
+    throw error;
+  }
+}
+
+async function buildSeries(pair: Pair): Promise<BuiltSeries> {
   const lower: UciClient = await startEngine();
-  engines.push(lower);
   if (pair === 'novice') {
-    return {
+    const series: Series = {
       label: 'novice vs level 1',
       first: noviceMover,
       second: levelMover(levelById(1), lower),
       requiredPercent: NOVICE_RULE_PERCENT,
       countsDraws: false,
     };
+    return { series, engines: [lower] };
   }
-  const upper: UciClient = await startEngine();
-  engines.push(upper);
-  return {
+  const upper: UciClient = await startSecondEngine(lower);
+  const series: Series = {
     label: `level ${pair} vs level ${pair - 1}`,
     first: levelMover(levelById(pair), upper),
     second: levelMover(levelById(pair - 1), lower),
     requiredPercent: LEVEL_RULE_PERCENT,
     countsDraws: true,
   };
+  return { series, engines: [lower, upper] };
 }
 
 function progressLogger(
@@ -69,9 +88,8 @@ function progressLogger(
 }
 
 async function run(options: TuneOptions): Promise<boolean> {
-  const engines: UciClient[] = [];
+  const { series, engines }: BuiltSeries = await buildSeries(options.pair);
   try {
-    const series: Series = await buildSeries(options.pair, engines);
     const score: SeriesScore = await playSeries(
       series.first,
       series.second,
