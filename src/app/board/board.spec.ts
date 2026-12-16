@@ -218,10 +218,12 @@ describe('Board', () => {
 
   it('should lock the board while the picker is open', () => {
     const harness: Harness = setup(viewOf(recordOf(PROMOTION_MOVES)));
+    harness.api.set.mockClear();
 
     userMove(harness, 'g7', 'g8');
 
-    expect(lastSetConfig(harness.api).movable?.color).toBeUndefined();
+    expect(harness.api.set).toHaveBeenCalledTimes(1);
+    expect(lastSetConfig(harness.api)).toHaveProperty('movable.color', undefined);
   });
 
   it('should emit the move with the chosen piece when the user picks a promotion', () => {
@@ -260,14 +262,17 @@ describe('Board', () => {
     expect(buttons(harness.fixture)).toHaveLength(0);
   });
 
-  it('should close the picker when the view changes while it is open', () => {
+  it('should close the picker and unlock the board with the new view when the view changes while it is open', () => {
     const harness: Harness = setup(viewOf(recordOf(PROMOTION_MOVES)));
+    const next: BoardView = viewOf(recordOf([]));
     userMove(harness, 'g7', 'g8');
 
-    harness.fixture.componentRef.setInput('view', viewOf(recordOf([])));
+    harness.fixture.componentRef.setInput('view', next);
     harness.fixture.detectChanges();
 
     expect(buttons(harness.fixture)).toHaveLength(0);
+    expect(lastSetConfig(harness.api).fen).toBe(next.fen);
+    expect(lastSetConfig(harness.api).movable?.color).toBe('white');
   });
 
   it('should call set with the full config when the view changes', () => {

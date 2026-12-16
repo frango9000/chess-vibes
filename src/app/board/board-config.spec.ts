@@ -194,6 +194,13 @@ describe('board config', () => {
       return fen.split(' ')[0];
     }
 
+    function expectMovableFor(api: Api, view: BoardView): void {
+      const colour: 'white' | 'black' = view.turn === 'w' ? 'white' : 'black';
+      expect(api.state.turnColor).toBe(colour);
+      expect(api.state.movable.color).toBe(view.movableColor === 'w' ? 'white' : 'black');
+      expect(api.state.movable.dests).toEqual(destsOf(view.legalMoves));
+    }
+
     function showsRealPositionAfter(
       sanMoves: readonly string[],
       move: MoveInput,
@@ -211,6 +218,7 @@ describe('board config', () => {
       api.set(toChessgroundConfig(afterView, noop, true));
 
       expect(api.getFen()).toBe(placementOf(afterView.fen));
+      expectMovableFor(api, afterView);
       api.destroy();
     }
 
@@ -245,11 +253,13 @@ describe('board config', () => {
         document.createElement('div'),
         toChessgroundConfig(view, noop, true),
       );
-      api.move('g7', 'g8');
+      api.selectSquare('g7');
+      api.selectSquare('g8');
 
       api.set(toChessgroundConfig(view, noop, true));
 
       expect(api.getFen()).toBe(placementOf(view.fen));
+      expectMovableFor(api, view);
       api.destroy();
     });
   });
