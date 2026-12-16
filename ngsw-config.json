@@ -17,6 +17,13 @@
       }
     },
     {
+      "name": "engine",
+      "installMode": "prefetch",
+      "resources": {
+        "files": ["/engine/stockfish-19-lite-single.js", "/engine/stockfish-19-lite-single.wasm"]
+      }
+    },
+    {
       "name": "assets",
       "installMode": "lazy",
       "updateMode": "prefetch",
