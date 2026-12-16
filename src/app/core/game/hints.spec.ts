@@ -10,6 +10,8 @@ function positionAfter(...sanMoves: readonly string[]): Position {
   return positionOf(record);
 }
 
+type RiskMap = ReadonlyMap<Square, readonly Square[]>;
+
 const START_FEN: string = new Chess().fen();
 
 describe('riskyDestinations', () => {
@@ -68,11 +70,10 @@ describe('riskyDestinations', () => {
   it('should not mutate the legal moves when computing risk', () => {
     const position: Position = positionAfter('e4', 'd5');
     const legalMoves: Position['legalMoves'] = Object.freeze(
-      position.legalMoves.map((move) => Object.freeze({ ...move })),
+      position.legalMoves.map((move: MoveInput): MoveInput => Object.freeze({ ...move })),
     );
 
-    const compute = (): ReadonlyMap<Square, readonly Square[]> =>
-      riskyDestinations(position.fen, legalMoves, 'f1');
+    const compute: () => RiskMap = (): RiskMap => riskyDestinations(position.fen, legalMoves, 'f1');
 
     expect(compute).not.toThrow();
     expect(legalMoves).toEqual(position.legalMoves);
@@ -119,7 +120,7 @@ describe('riskyDestinations with king and mismatched input', () => {
   it('should treat a move the position rejects as safe when legal moves come from another position', () => {
     const otherPosition: Position = positionAfter('e4', 'd5');
 
-    const compute = (): ReadonlyMap<Square, readonly Square[]> =>
+    const compute: () => RiskMap = (): RiskMap =>
       riskyDestinations(START_FEN, otherPosition.legalMoves, 'f1');
 
     expect(compute).not.toThrow();

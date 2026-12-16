@@ -51,12 +51,12 @@ function adjacentSquares(square: Square): Square[] {
 }
 
 function candidateAttackers(chess: Chess, destination: Square, advancedTwo: boolean): Square[] {
-  const defender: Color = chess.turn();
-  const attackers: Square[] = chess.attackers(destination, defender);
+  const capturer: Color = chess.turn();
+  const attackers: Square[] = chess.attackers(destination, capturer);
   const neighbours: Square[] = advancedTwo
     ? adjacentSquares(destination).filter((square: Square): boolean => {
         const piece: Piece | undefined = chess.get(square);
-        return piece?.type === 'p' && piece.color === defender;
+        return piece?.type === 'p' && piece.color === capturer;
       })
     : [];
   return sortedUnique([...attackers, ...neighbours]);

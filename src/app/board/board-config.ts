@@ -66,7 +66,10 @@ export function promotionChoices(
 
 export function toHintClasses(hints: HintState): Map<Key, string> {
   const classes: Map<Key, string[]> = new Map<Key, string[]>();
-  const add = (squares: readonly Square[], name: string): void => {
+  const add: (squares: readonly Square[], name: string) => void = (
+    squares: readonly Square[],
+    name: string,
+  ): void => {
     squares.forEach((square: Square): void => {
       classes.set(square, [...(classes.get(square) ?? []), name]);
     });
@@ -84,7 +87,7 @@ export function toHintClasses(hints: HintState): Map<Key, string> {
 }
 
 export function sameHints(first: HintState, second: HintState): boolean {
-  const key = (hints: HintState): string =>
+  const key: (hints: HintState) => string = (hints: HintState): string =>
     [hints.risky, hints.attackers, hints.preview, hints.previewCaptures]
       .map((squares: readonly Square[]): string => squares.join(','))
       .join('|');
