@@ -33,6 +33,9 @@
             "styles": [
               "node_modules/@lichess-org/chessground/assets/chessground.base.css",
               "node_modules/@lichess-org/chessground/assets/chessground.cburnett.css",
+              "node_modules/@fontsource/playfair-display/700.css",
+              "node_modules/@fontsource/courier-prime/400.css",
+              "src/styles/tokens.css",
               "src/styles.css"
             ]
           },
@@ -50,6 +53,14 @@
                   "maximumError": "8kB"
                 }
               ],
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": true
+              },
               "outputHashing": "all",
               "baseHref": "/chess-vibes/",
               "serviceWorker": "ngsw-config.json"

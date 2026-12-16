@@ -1,0 +1,127 @@
+:host {
+  display: block;
+}
+
+.page {
+  --gap: 0.5rem;
+  --strip-height: 1.75rem;
+  --moves-direction: row;
+  --moves-overflow: hidden;
+  --moves-mask: linear-gradient(90deg, transparent, #000 1.5rem);
+  --moves-number-width: 0;
+  --moves-cell-width: 0;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) 2.5rem auto;
+  grid-template-areas: 'head' 'board' 'moves' 'actions';
+  gap: var(--gap);
+  height: 100vh;
+  height: 100dvh;
+  padding: var(--gap);
+}
+
+.head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--gap);
+  border-bottom: 4px double var(--ink);
+}
+
+.masthead {
+  margin: 0;
+  font-family: var(--font-masthead);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.settings {
+  min-height: 2.25rem;
+}
+
+.board-cell {
+  grid-area: board;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.board-stack {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: min(100cqw, 100cqh - 2 * var(--strip-height));
+}
+
+.board-stack.flipped {
+  flex-direction: column-reverse;
+}
+
+app-board {
+  flex: none;
+  outline: 2px solid var(--ink);
+}
+
+.moves {
+  grid-area: moves;
+}
+
+.actions {
+  grid-area: actions;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1.5px solid var(--accent);
+  font-size: 0.8125rem;
+}
+
+.notice .btn {
+  min-height: 2rem;
+}
+
+@media (min-width: 900px), (orientation: landscape) and (max-height: 520px) {
+  .page {
+    --gap: 1rem;
+    --moves-direction: column;
+    --moves-overflow: hidden auto;
+    --moves-mask: none;
+    --moves-number-width: 2.5ch;
+    --moves-cell-width: 6ch;
+
+    grid-template-columns: minmax(0, 1fr) clamp(16rem, 38vw, 22rem);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'board head' 'board moves' 'board actions';
+  }
+
+  .moves {
+    min-height: 0;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .page {
+    --gap: 0.5rem;
+    --strip-height: 1.5rem;
+    --controls-min-height: 2.25rem;
+  }
+
+  .masthead {
+    font-size: 1.25rem;
+  }
+}

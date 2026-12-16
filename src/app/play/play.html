@@ -1,0 +1,44 @@
+<div class="page">
+  <header class="head">
+    <h1 class="masthead">chess-vibes</h1>
+    <button type="button" class="btn settings" data-testid="settings">Settings</button>
+  </header>
+
+  <section class="board-cell" aria-label="Game board">
+    <div class="board-stack" [class.flipped]="flipped()">
+      <app-player-strip
+        data-testid="opponent-strip"
+        [label]="opponentLabel()"
+        [captured]="opponentCaptured()"
+        [capturedColor]="playerColor()"
+      />
+      <app-board data-testid="board" [view]="view()" (moved)="onMove($event)" />
+      <app-player-strip
+        data-testid="player-strip"
+        [label]="playerLabel()"
+        [captured]="playerCaptured()"
+        [capturedColor]="opponentColor()"
+      />
+    </div>
+  </section>
+
+  <app-move-list class="moves" data-testid="move-list" [moves]="moves()" />
+
+  <div class="actions">
+    @if (store.engineError()) {
+      <p class="notice" role="alert">
+        The engine could not start.
+        <button type="button" class="btn" data-testid="engine-retry" (click)="store.retryEngine()">
+          Retry
+        </button>
+      </p>
+    }
+    <app-controls
+      [canTakeBack]="canTakeBack()"
+      [playing]="playing()"
+      (takeBack)="store.takeBack()"
+      (resign)="store.resign()"
+      (newGame)="onNewGame()"
+    />
+  </div>
+</div>
