@@ -1,10 +1,12 @@
 import type { Locator, Page } from '@playwright/test';
-import { clickSquare, expect, hoverSquare, seedGame, startGame, test } from './helpers';
+import { clickSquare, expect, hoverSquare, seedGame, startGame, test, type Side } from './helpers';
 
 const CAPTURE_MOVES: readonly string[] = ['e4', 'd5'];
 const MARK_PROPERTIES: readonly string[] = ['background-image', 'box-shadow'];
 const FILES: string = 'abcdefgh';
 const BOARD_SIZE: number = 8;
+const CHECK_MOVES: readonly string[] = ['e4', 'f5', 'Qh5+'];
+const UNPAINTED: readonly string[] = ['transparent', 'rgba(0, 0, 0, 0)'];
 const CHROMIUM_ONLY: string = 'hover needs a mouse pointer, checked in Chromium only';
 
 // chessground pools its squares: an unused one stays in the DOM with display none
@@ -16,9 +18,12 @@ async function seedCapture(page: Page): Promise<void> {
   await seedGame(page, { playerColor: 'w', levelId: 1, sanMoves: CAPTURE_MOVES, resigned: false });
 }
 
-async function squaresOf(page: Page, selector: string): Promise<string[]> {
+async function squaresOf(page: Page, selector: string, orientation: Side = 'w'): Promise<string[]> {
   const names: string[] = await page.getByTestId('board').evaluate(
-    (host: Element, args: { selector: string; files: string; size: number }): string[] => {
+    (
+      host: Element,
+      args: { selector: string; files: string; size: number; flipped: boolean },
+    ): string[] => {
       const board: Element | null = host.querySelector('cg-board');
       if (board === null) {
         return [];
@@ -32,10 +37,12 @@ async function squaresOf(page: Page, selector: string): Promise<string[]> {
         const rect: DOMRect = element.getBoundingClientRect();
         const column: number = Math.floor((rect.x + rect.width / 2 - area.x) / cell);
         const row: number = Math.floor((rect.y + rect.height / 2 - area.y) / cell);
-        return `${args.files[column]}${args.size - row}`;
+        const file: number = args.flipped ? args.size - 1 - column : column;
+        const rank: number = args.flipped ? row + 1 : args.size - row;
+        return `${args.files[file]}${rank}`;
       });
     },
-    { selector, files: FILES, size: BOARD_SIZE },
+    { selector, files: FILES, size: BOARD_SIZE, flipped: orientation === 'b' },
   );
   return names.sort();
 }
@@ -45,6 +52,13 @@ async function paintOf(square: Locator): Promise<string[]> {
     const style: CSSStyleDeclaration = getComputedStyle(element);
     return properties.map((property: string): string => style.getPropertyValue(property));
   }, MARK_PROPERTIES);
+}
+
+async function styleOf(square: Locator, property: string): Promise<string> {
+  return square.evaluate(
+    (element: Element, name: string): string => getComputedStyle(element).getPropertyValue(name),
+    property,
+  );
 }
 
 test('should mark legal destinations when the player holds a piece', async ({ page }) => {
@@ -110,4 +124,39 @@ test('should ring a capture in a hover preview', async ({ page, browserName }) =
   expect(await squaresOf(page, '.preview.oc')).toEqual(['d5']);
   const [image]: string[] = await paintOf(rings);
   expect(image).not.toBe('none');
+});
+
+test('should paint the held piece square when the player selects it', async ({ page }) => {
+  await startGame(page, 'w', 1);
+
+  await clickSquare(page, 'e2', 'w');
+
+  const held: Locator = marks(page, '.selected');
+  await expect(held).toHaveCount(1);
+  expect(await squaresOf(page, '.selected')).toEqual(['e2']);
+  expect(UNPAINTED).not.toContain(await styleOf(held, 'background-color'));
+});
+
+test('should paint the last move squares when a move was played', async ({ page }) => {
+  await seedCapture(page);
+
+  const lastMove: Locator = marks(page, '.last-move');
+  await expect(lastMove).toHaveCount(2);
+  expect(await squaresOf(page, '.last-move')).toEqual(['d5', 'd7']);
+  for (const color of await Promise.all(
+    (await lastMove.all()).map((square: Locator): Promise<string> =>
+      styleOf(square, 'background-color'),
+    ),
+  )) {
+    expect(UNPAINTED).not.toContain(color);
+  }
+});
+
+test('should paint the king square when the player is in check', async ({ page }) => {
+  await seedGame(page, { playerColor: 'b', levelId: 1, sanMoves: CHECK_MOVES, resigned: false });
+
+  const checked: Locator = marks(page, '.check');
+  await expect(checked).toHaveCount(1);
+  expect(await squaresOf(page, '.check', 'b')).toEqual(['e8']);
+  expect(await styleOf(checked, 'background-image')).not.toBe('none');
 });
