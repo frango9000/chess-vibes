@@ -17,6 +17,8 @@ import { ENGINE_GATEWAY } from '../engine/engine-gateway';
 import type { EngineGateway } from '../engine/engine-gateway';
 import { Play } from './play';
 import { KEY_VALUE_STORE, PlayStore } from './play-store';
+import { SoundPlayer } from './sound';
+import type { SoundKind } from './sound';
 
 class MemoryStore implements KeyValueStore {
   private readonly items: Map<string, string> = new Map<string, string>();
@@ -51,6 +53,8 @@ class SilentGateway implements EngineGateway {
 interface Harness {
   readonly fixture: ComponentFixture<Play>;
   readonly store: PlayStore;
+  readonly play: Mock<(kind: SoundKind) => void>;
+  readonly unlock: Mock<() => void>;
 }
 
 function recordOf(
@@ -71,10 +75,13 @@ function setup(
   if (settings !== null) {
     saveSettings(storage, settings);
   }
+  const play: Mock<(kind: SoundKind) => void> = vi.fn<(kind: SoundKind) => void>();
+  const unlock: Mock<() => void> = vi.fn<() => void>();
   TestBed.configureTestingModule({
     providers: [
       { provide: ENGINE_GATEWAY, useValue: gateway },
       { provide: KEY_VALUE_STORE, useValue: storage },
+      { provide: SoundPlayer, useValue: { play, unlock } },
       {
         provide: CHESSGROUND,
         useValue: (): Api => ({ set: vi.fn(), destroy: vi.fn() }) as unknown as Api,
@@ -84,7 +91,7 @@ function setup(
   const store: PlayStore = TestBed.inject(PlayStore);
   const fixture: ComponentFixture<Play> = TestBed.createComponent(Play);
   fixture.detectChanges();
-  return { fixture, store };
+  return { fixture, store, play, unlock };
 }
 
 function element(harness: Harness, testId: string): HTMLElement {
@@ -100,6 +107,10 @@ function boardView(harness: Harness): BoardView {
   return (board.componentInstance as Board).view();
 }
 
+function dialog(harness: Harness, testId: string): HTMLDialogElement {
+  return element(harness, testId) as HTMLDialogElement;
+}
+
 function click(harness: Harness, testId: string): void {
   element(harness, testId).click();
   harness.fixture.detectChanges();
@@ -112,6 +123,7 @@ describe('Play', () => {
       providers: [
         { provide: KEY_VALUE_STORE, useValue: new MemoryStore() },
         { provide: ENGINE_GATEWAY, useValue: new SilentGateway() },
+        { provide: SoundPlayer, useValue: { play: vi.fn(), unlock: vi.fn() } },
         {
           provide: CHESSGROUND,
           useValue: (): Api => ({ set: vi.fn(), destroy: vi.fn() }) as unknown as Api,
@@ -269,19 +281,124 @@ describe('Play', () => {
     expect((element(harness, 'resign') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('should resign through the store when resign is clicked during a game', () => {
+  it('should ask before resigning when resign is clicked during a game', () => {
     const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
-    const resign: Mock<() => void> = vi
-      .spyOn(harness.store, 'resign')
-      .mockImplementation((): void => undefined);
+    const resign: Mock<() => void> = vi.spyOn(harness.store, 'resign');
 
     click(harness, 'resign');
 
-    expect(resign).toHaveBeenCalledTimes(1);
+    expect(dialog(harness, 'confirm-dialog').open).toBe(true);
+    expect(textOf(harness, 'confirm-dialog')).toContain('Resign this game?');
+    expect(resign).not.toHaveBeenCalled();
   });
 
-  it('should start a game with the last level and colour when new game is clicked', () => {
-    const harness: Harness = setup(recordOf('w', ['e4', 'e5']), new SilentGateway(), {
+  it('should resign through the store when the resignation is confirmed', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    const resign: Mock<() => void> = vi.spyOn(harness.store, 'resign');
+    click(harness, 'resign');
+
+    click(harness, 'confirm-yes');
+
+    expect(resign).toHaveBeenCalledTimes(1);
+    expect(dialog(harness, 'confirm-dialog').open).toBe(false);
+  });
+
+  it('should keep playing when the resignation is declined', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    const resign: Mock<() => void> = vi.spyOn(harness.store, 'resign');
+    click(harness, 'resign');
+
+    click(harness, 'confirm-no');
+
+    expect(resign).not.toHaveBeenCalled();
+    expect(dialog(harness, 'confirm-dialog').open).toBe(false);
+  });
+
+  it('should ask before leaving the game when new game is clicked during a game', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    const startNewGame: Mock<(choice: Color | 'random', levelId: number) => void> = vi.spyOn(
+      harness.store,
+      'startNewGame',
+    );
+
+    click(harness, 'new-game');
+
+    expect(textOf(harness, 'confirm-dialog')).toContain(
+      'Start a new game? The current game will be lost.',
+    );
+    expect(dialog(harness, 'confirm-dialog').open).toBe(true);
+    expect(dialog(harness, 'new-game-dialog').open).toBe(false);
+    expect(startNewGame).not.toHaveBeenCalled();
+  });
+
+  it('should open the new game dialog when leaving the game is confirmed', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    const startNewGame: Mock<(choice: Color | 'random', levelId: number) => void> = vi.spyOn(
+      harness.store,
+      'startNewGame',
+    );
+    click(harness, 'new-game');
+
+    click(harness, 'confirm-yes');
+
+    expect(dialog(harness, 'new-game-dialog').open).toBe(true);
+    expect(startNewGame).not.toHaveBeenCalled();
+  });
+
+  it('should keep the game when the new game dialog is cancelled after confirming', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    click(harness, 'new-game');
+    click(harness, 'confirm-yes');
+
+    click(harness, 'cancel');
+
+    expect(dialog(harness, 'new-game-dialog').open).toBe(false);
+    expect(harness.store.record()?.sanMoves).toEqual(['e4', 'e5']);
+  });
+
+  it('should skip the confirmation when new game is clicked after the game ended', () => {
+    const harness: Harness = setup({ ...recordOf('w', ['e4', 'e5']), resigned: true });
+
+    click(harness, 'new-game');
+
+    expect(dialog(harness, 'confirm-dialog').open).toBe(false);
+    expect(dialog(harness, 'new-game-dialog').open).toBe(true);
+  });
+
+  it('should open the new game dialog by itself when there is no game', () => {
+    const harness: Harness = setup(null);
+
+    expect(dialog(harness, 'new-game-dialog').open).toBe(true);
+  });
+
+  it('should not open the new game dialog when a game was restored', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+
+    expect(dialog(harness, 'new-game-dialog').open).toBe(false);
+  });
+
+  it('should leave the board empty with a new game button when the first dialog is closed', () => {
+    const harness: Harness = setup(null);
+
+    dialog(harness, 'new-game-dialog').close();
+    harness.fixture.detectChanges();
+
+    expect(harness.store.record()).toBeNull();
+    expect(dialog(harness, 'new-game-dialog').open).toBe(false);
+    expect((element(harness, 'new-game') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('should open the new game dialog again when new game is clicked after it was closed', () => {
+    const harness: Harness = setup(null);
+    dialog(harness, 'new-game-dialog').close();
+
+    click(harness, 'new-game');
+
+    expect(dialog(harness, 'new-game-dialog').open).toBe(true);
+  });
+
+  it('should start the game with the chosen colour and level when start is clicked', () => {
+    const harness: Harness = setup(null, new SilentGateway(), {
       soundOn: true,
       boardFlipped: false,
       lastLevelId: 5,
@@ -291,12 +408,55 @@ describe('Play', () => {
       .spyOn(harness.store, 'startNewGame')
       .mockImplementation((): void => undefined);
 
-    click(harness, 'new-game');
+    click(harness, 'start');
 
     expect(startNewGame).toHaveBeenCalledWith('b', 5);
+    expect(harness.unlock).toHaveBeenCalled();
   });
 
-  it('should offer a retry when the engine failed', async () => {
+  it('should open the game over dialog with the result when the player resigns', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    expect(dialog(harness, 'game-over-dialog').open).toBe(false);
+
+    harness.store.resign();
+    harness.fixture.detectChanges();
+
+    expect(dialog(harness, 'game-over-dialog').open).toBe(true);
+    expect(textOf(harness, 'game-over-dialog')).toContain('You resigned.');
+  });
+
+  it('should not open the game over dialog when a finished game was restored', () => {
+    const harness: Harness = setup({ ...recordOf('w', ['e4', 'e5']), resigned: true });
+
+    expect(dialog(harness, 'game-over-dialog').open).toBe(false);
+  });
+
+  it('should open the new game dialog when new game is clicked in the game over dialog', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    harness.store.resign();
+    harness.fixture.detectChanges();
+
+    click(harness, 'game-over-new-game');
+
+    expect(dialog(harness, 'game-over-dialog').open).toBe(false);
+    expect(dialog(harness, 'new-game-dialog').open).toBe(true);
+  });
+
+  it('should open the game over dialog again after the next game ends when it was closed', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    harness.store.resign();
+    harness.fixture.detectChanges();
+    dialog(harness, 'game-over-dialog').close();
+    harness.store.startNewGame('w', 1);
+    harness.fixture.detectChanges();
+
+    harness.store.resign();
+    harness.fixture.detectChanges();
+
+    expect(dialog(harness, 'game-over-dialog').open).toBe(true);
+  });
+
+  it('should explain the failure and offer to try again when the engine failed', async () => {
     const harness: Harness = setup(
       recordOf('b', []),
       new SilentGateway(new EngineError('engine did not start')),
@@ -307,9 +467,119 @@ describe('Play', () => {
       .mockImplementation((): void => undefined);
     harness.fixture.detectChanges();
 
+    expect(textOf(harness, 'engine-error')).toContain('The chess engine did not respond.');
+    expect(textOf(harness, 'engine-retry')).toBe('Try again');
     click(harness, 'engine-retry');
 
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('should show no engine notice when the engine works', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+
+    expect(element(harness, 'engine-error')).toBeNull();
+  });
+
+  it('should open the settings dialog when the settings button is clicked', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+
+    click(harness, 'settings');
+
+    expect(dialog(harness, 'settings-dialog').open).toBe(true);
+  });
+
+  it('should play the move sound when the player makes a quiet move', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+
+    harness.store.playerMove(fromUci('g1f3'));
+    harness.fixture.detectChanges();
+
+    expect(harness.play.mock.calls).toEqual([['move']]);
+  });
+
+  it('should play the capture sound when the new move captures', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'd5']));
+
+    harness.store.playerMove(fromUci('e4d5'));
+    harness.fixture.detectChanges();
+
+    expect(harness.play.mock.calls).toEqual([['capture']]);
+  });
+
+  it('should play the check sound when the new move gives check', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'f6']));
+
+    harness.store.playerMove(fromUci('d1h5'));
+    harness.fixture.detectChanges();
+
+    expect(harness.play.mock.calls).toEqual([['check']]);
+  });
+
+  it('should play only the game over sound when the new move is checkmate', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6']));
+
+    harness.store.playerMove(fromUci('h5f7'));
+    harness.fixture.detectChanges();
+
+    expect(harness.play.mock.calls).toEqual([['game-over']]);
+  });
+
+  it('should play the game over sound when the player resigns', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+
+    harness.store.resign();
+    harness.fixture.detectChanges();
+
+    expect(harness.play.mock.calls).toEqual([['game-over']]);
+  });
+
+  it('should play no sound when a game is restored, taken back or started', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+
+    harness.store.takeBack();
+    harness.fixture.detectChanges();
+    harness.store.startNewGame('w', 1);
+    harness.fixture.detectChanges();
+
+    expect(harness.play).not.toHaveBeenCalled();
+  });
+
+  it('should unlock the sound when the player moves on the board', () => {
+    const harness: Harness = setup(recordOf('w', []));
+    vi.spyOn(harness.store, 'playerMove').mockImplementation((): void => undefined);
+
+    harness.fixture.debugElement
+      .query(By.directive(Board))
+      .triggerEventHandler('moved', fromUci('e2e4'));
+
+    expect(harness.unlock).toHaveBeenCalled();
+  });
+
+  it('should put the computer strip on the computer side when the board is flipped without a game', () => {
+    const harness: Harness = setup(null, new SilentGateway(), {
+      soundOn: true,
+      boardFlipped: true,
+      lastLevelId: 1,
+      lastColorChoice: 'w',
+    });
+
+    expect(element(harness, 'board').parentElement?.classList).toContain('flipped');
+  });
+
+  it('should keep the computer strip on top when the board follows the player colour', () => {
+    const harness: Harness = setup(recordOf('b', ['e4']));
+
+    expect(element(harness, 'board').parentElement?.classList).not.toContain('flipped');
+  });
+
+  it('should show captured pieces as piece images rather than text glyphs when a piece was taken', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'd5', 'exd5']));
+
+    const piece: HTMLElement = element(harness, 'player-strip').querySelector('.piece') as HTMLElement;
+
+    expect(piece.tagName.toLowerCase()).toBe('piece');
+    expect(Array.from(piece.classList)).toEqual(expect.arrayContaining(['pawn', 'black']));
+    expect(piece.textContent?.trim()).toBe('');
   });
 
   it('should keep the settings button on the page when rendered', () => {

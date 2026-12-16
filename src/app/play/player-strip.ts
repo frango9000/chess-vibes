@@ -1,10 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  NO_ERRORS_SCHEMA,
+  computed,
+  input,
+} from '@angular/core';
 import type { InputSignal, Signal } from '@angular/core';
 import type { Color, PieceSymbol } from 'chess.js';
 
 interface CapturedPiece {
   readonly name: string;
-  readonly glyph: string;
+  readonly cssClass: string;
 }
 
 const PIECE_NAMES: Readonly<Record<PieceSymbol, string>> = {
@@ -16,25 +22,6 @@ const PIECE_NAMES: Readonly<Record<PieceSymbol, string>> = {
   k: 'king',
 };
 
-const WHITE_GLYPHS: Readonly<Record<PieceSymbol, string>> = {
-  k: '\u2654',
-  q: '\u2655',
-  r: '\u2656',
-  b: '\u2657',
-  n: '\u2658',
-  p: '\u2659',
-};
-
-const BLACK_GLYPHS: Readonly<Record<PieceSymbol, string>> = {
-  k: '\u265A',
-  q: '\u265B',
-  r: '\u265C',
-  b: '\u265D',
-  n: '\u265E',
-  p: '\u265F',
-};
-
-const TEXT_PRESENTATION: string = '\uFE0E';
 const VALUE_ORDER: readonly PieceSymbol[] = ['q', 'r', 'b', 'n', 'p', 'k'];
 
 function byValue(first: PieceSymbol, second: PieceSymbol): number {
@@ -67,19 +54,29 @@ function byValue(first: PieceSymbol, second: PieceSymbol): number {
     .captured {
       display: flex;
       flex: 0 1 auto;
+      align-items: center;
       min-width: 0;
       overflow: hidden;
-      font-size: 1.25rem;
-      line-height: 1;
-      letter-spacing: 0;
-      white-space: nowrap;
+    }
+
+    .piece {
+      position: static;
+      flex: none;
+      width: 1.25rem;
+      height: 1.25rem;
+      will-change: auto;
+    }
+
+    .piece + .piece {
+      margin-left: -0.25rem;
     }
   `,
+  schemas: [NO_ERRORS_SCHEMA],
   template: `
     <span class="label">{{ label() }}</span>
-    <span class="captured" role="group" aria-label="Captured pieces">
+    <span class="captured cg-wrap" role="group" aria-label="Captured pieces">
       @for (piece of pieces(); track $index) {
-        <span class="piece" role="img" [attr.aria-label]="piece.name">{{ piece.glyph }}</span>
+        <piece class="piece" role="img" [class]="piece.cssClass" [attr.aria-label]="piece.name"></piece>
       }
     </span>
   `,
@@ -91,11 +88,10 @@ export class PlayerStrip {
 
   protected readonly pieces: Signal<readonly CapturedPiece[]> = computed(
     (): readonly CapturedPiece[] => {
-      const glyphs: Readonly<Record<PieceSymbol, string>> =
-        this.capturedColor() === 'w' ? WHITE_GLYPHS : BLACK_GLYPHS;
+      const color: string = this.capturedColor() === 'w' ? 'white' : 'black';
       return [...this.captured()].sort(byValue).map((symbol: PieceSymbol): CapturedPiece => ({
         name: PIECE_NAMES[symbol],
-        glyph: glyphs[symbol] + TEXT_PRESENTATION,
+        cssClass: `${PIECE_NAMES[symbol]} ${color}`,
       }));
     },
   );

@@ -1,7 +1,9 @@
 <div class="page">
   <header class="head">
     <h1 class="masthead">chess-vibes</h1>
-    <button type="button" class="btn settings" data-testid="settings">Settings</button>
+    <button type="button" class="btn settings" data-testid="settings" (click)="openSettings()">
+      Settings
+    </button>
   </header>
 
   <section class="board-cell" aria-label="Game board">
@@ -26,10 +28,10 @@
 
   <div class="actions">
     @if (store.engineError()) {
-      <p class="notice" role="alert">
-        The engine could not start.
+      <p class="notice" role="alert" data-testid="engine-error">
+        The chess engine did not respond.
         <button type="button" class="btn" data-testid="engine-retry" (click)="store.retryEngine()">
-          Retry
+          Try again
         </button>
       </p>
     }
@@ -37,8 +39,21 @@
       [canTakeBack]="canTakeBack()"
       [playing]="playing()"
       (takeBack)="store.takeBack()"
-      (resign)="store.resign()"
+      (resign)="onResign()"
       (newGame)="onNewGame()"
     />
   </div>
 </div>
+
+<app-new-game-dialog
+  [lastColorChoice]="store.settings().lastColorChoice"
+  [lastLevelId]="store.settings().lastLevelId"
+  (started)="onStart($event)"
+/>
+<app-settings-dialog />
+<app-game-over-dialog
+  [outcome]="outcome()"
+  [playerColor]="playerColor()"
+  (newGame)="openNewGameDialog()"
+/>
+<app-confirm-dialog (confirmed)="onConfirmed()" />

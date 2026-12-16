@@ -43,6 +43,17 @@ describe('MoveList', () => {
     expect(textsOf(fixture, '.move')).toEqual(['e4', 'e5', 'Nf3']);
   });
 
+  it('should expose the moves as a list and mark the latest move as current when rendered', () => {
+    const fixture: ComponentFixture<MoveList> = render(['e4', 'e5', 'Nf3']);
+
+    const current: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('[aria-current="true"]'),
+    );
+
+    expect(fixture.nativeElement.querySelector('ol').getAttribute('role')).toBe('list');
+    expect(current.map((node: HTMLElement): string | null => node.textContent)).toEqual(['Nf3']);
+  });
+
   it('should mark only the last move as latest when the last row is complete', () => {
     const fixture: ComponentFixture<MoveList> = render(['e4', 'e5']);
 

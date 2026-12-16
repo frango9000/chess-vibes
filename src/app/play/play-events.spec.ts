@@ -1,0 +1,59 @@
+import { newGame, playMove, positionOf, resign } from '../core/game/game';
+import type { GameRecord, MoveInput } from '../core/game/game';
+import { gameEnded, soundForChange } from './play-events';
+import type { Snapshot } from './play-events';
+
+function snapshot(record: GameRecord): Snapshot {
+  return { record, position: positionOf(record) };
+}
+
+function played(record: GameRecord, move: MoveInput): GameRecord {
+  return playMove(record, move);
+}
+
+const opening: GameRecord = {
+  ...newGame('w', 3),
+  sanMoves: ['e4', 'e5'],
+};
+
+describe('soundForChange', () => {
+  it('should return no sound when there is no earlier position', () => {
+    expect(soundForChange(null, snapshot(opening))).toBeNull();
+  });
+
+  it('should return no sound when the position did not change', () => {
+    expect(soundForChange(snapshot(opening), snapshot(opening))).toBeNull();
+  });
+
+  it('should return move when a quiet move was added', () => {
+    const next: GameRecord = played(opening, { from: 'g1', to: 'f3' });
+
+    expect(soundForChange(snapshot(opening), snapshot(next))).toBe('move');
+  });
+
+  it('should return no sound when moves were taken back', () => {
+    const earlier: GameRecord = { ...opening, sanMoves: [] };
+
+    expect(soundForChange(snapshot(opening), snapshot(earlier))).toBeNull();
+  });
+
+  it('should return game over when the player resigned', () => {
+    expect(soundForChange(snapshot(opening), snapshot(resign(opening)))).toBe('game-over');
+  });
+
+  it('should prefer capture over check when the capture also gives check', () => {
+    const before: GameRecord = { ...newGame('w', 3), sanMoves: ['e4', 'f5', 'Qh5+', 'g6', 'Qxg6+'] };
+    const previous: GameRecord = { ...before, sanMoves: before.sanMoves.slice(0, 4) };
+
+    expect(soundForChange(snapshot(previous), snapshot(before))).toBe('capture');
+  });
+});
+
+describe('gameEnded', () => {
+  it('should be true only when the outcome stops being playing', () => {
+    expect(gameEnded(snapshot(opening), snapshot(resign(opening)))).toBe(true);
+    expect(gameEnded(snapshot(resign(opening)), snapshot(resign(opening)))).toBe(false);
+    expect(gameEnded(null, snapshot(resign(opening)))).toBe(false);
+    expect(gameEnded(snapshot(opening), snapshot(opening))).toBe(false);
+  });
+});

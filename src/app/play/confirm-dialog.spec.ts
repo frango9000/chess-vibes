@@ -1,0 +1,56 @@
+import { TestBed } from '@angular/core/testing';
+import type { ComponentFixture } from '@angular/core/testing';
+import { ConfirmDialog } from './confirm-dialog';
+
+function render(): ComponentFixture<ConfirmDialog> {
+  TestBed.configureTestingModule({});
+  const fixture: ComponentFixture<ConfirmDialog> = TestBed.createComponent(ConfirmDialog);
+  fixture.detectChanges();
+  return fixture;
+}
+
+function element<T extends HTMLElement>(
+  fixture: ComponentFixture<ConfirmDialog>,
+  testId: string,
+): T {
+  return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+}
+
+describe('ConfirmDialog', () => {
+  it('should show the message when opened', () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+
+    fixture.componentInstance.open('Resign this game?');
+
+    expect(element<HTMLDialogElement>(fixture, 'confirm-dialog').open).toBe(true);
+    expect(element(fixture, 'confirm-dialog').textContent).toContain('Resign this game?');
+  });
+
+  it('should emit confirmed and close when yes is clicked', () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+    let confirmed: number = 0;
+    fixture.componentInstance.confirmed.subscribe((): void => {
+      confirmed += 1;
+    });
+    fixture.componentInstance.open('Resign this game?');
+
+    element<HTMLButtonElement>(fixture, 'confirm-yes').click();
+
+    expect(confirmed).toBe(1);
+    expect(element<HTMLDialogElement>(fixture, 'confirm-dialog').open).toBe(false);
+  });
+
+  it('should close without emitting when no is clicked', () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+    let confirmed: number = 0;
+    fixture.componentInstance.confirmed.subscribe((): void => {
+      confirmed += 1;
+    });
+    fixture.componentInstance.open('Resign this game?');
+
+    element<HTMLButtonElement>(fixture, 'confirm-no').click();
+
+    expect(confirmed).toBe(0);
+    expect(element<HTMLDialogElement>(fixture, 'confirm-dialog').open).toBe(false);
+  });
+});

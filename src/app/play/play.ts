@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import type { Signal } from '@angular/core';
 import type { Color, PieceSymbol } from 'chess.js';
 import { Board } from '../board/board';
@@ -6,16 +15,25 @@ import type { BoardView } from '../board/board-config';
 import { LEVELS } from '../core/difficulty/levels';
 import type { Level } from '../core/difficulty/levels';
 import { takeBack } from '../core/game/game';
-import type { GameRecord, MoveInput, Position } from '../core/game/game';
-import type { Settings } from '../core/storage/storage';
+import type { GameRecord, MoveInput, Outcome, Position } from '../core/game/game';
+import { ConfirmDialog } from './confirm-dialog';
 import { Controls } from './controls';
+import { GameOverDialog } from './game-over-dialog';
 import { MoveList } from './move-list';
-import { PlayerStrip } from './player-strip';
+import { NewGameDialog } from './new-game-dialog';
+import type { NewGameChoice } from './new-game-dialog';
+import { gameEnded, soundForChange } from './play-events';
+import type { Snapshot } from './play-events';
 import { PlayStore } from './play-store';
+import { PlayerStrip } from './player-strip';
+import { SettingsDialog } from './settings-dialog';
+import { SoundPlayer } from './sound';
+import type { SoundKind } from './sound';
 
 const START_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const NO_MOVES: readonly string[] = [];
 const NO_PIECES: readonly PieceSymbol[] = [];
+const PLAYING: Outcome = { kind: 'playing' };
 
 function opposite(color: Color): Color {
   return color === 'w' ? 'b' : 'w';
@@ -24,12 +42,29 @@ function opposite(color: Color): Color {
 @Component({
   selector: 'app-play',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Board, Controls, MoveList, PlayerStrip],
+  imports: [
+    Board,
+    ConfirmDialog,
+    Controls,
+    GameOverDialog,
+    MoveList,
+    NewGameDialog,
+    PlayerStrip,
+    SettingsDialog,
+  ],
   templateUrl: './play.html',
   styleUrl: './play.css',
 })
 export class Play {
   protected readonly store: PlayStore = inject(PlayStore);
+  private readonly sound: SoundPlayer = inject(SoundPlayer);
+
+  private readonly newGameDialog: Signal<NewGameDialog | undefined> = viewChild(NewGameDialog);
+  private readonly settingsDialog: Signal<SettingsDialog | undefined> = viewChild(SettingsDialog);
+  private readonly gameOverDialog: Signal<GameOverDialog | undefined> = viewChild(GameOverDialog);
+  private readonly confirmDialog: Signal<ConfirmDialog | undefined> = viewChild(ConfirmDialog);
+  private pendingConfirmation: (() => void) | null = null;
+  private previous: Snapshot | null = null;
 
   protected readonly view: Signal<BoardView> = computed((): BoardView => {
     const position: Position | null = this.store.position();
@@ -73,10 +108,13 @@ export class Play {
     return record !== null && !this.store.thinking() && takeBack(record) !== record;
   });
 
-  protected readonly flipped: Signal<boolean> = computed((): boolean => {
-    const record: GameRecord | null = this.store.record();
-    return record !== null && this.store.orientation() !== record.playerColor;
-  });
+  protected readonly flipped: Signal<boolean> = computed(
+    (): boolean => this.store.orientation() !== this.playerColor(),
+  );
+
+  protected readonly outcome: Signal<Outcome> = computed(
+    (): Outcome => this.store.position()?.outcome ?? PLAYING,
+  );
 
   protected readonly opponentLabel: Signal<string> = computed((): string => {
     const level: Level | null = this.store.level();
@@ -117,15 +155,78 @@ export class Play {
 
   constructor() {
     this.store.restore();
+    afterNextRender((): void => {
+      if (this.store.record() === null) {
+        this.newGameDialog()?.open();
+      }
+    });
+    effect((): void => this.react(this.snapshot()));
   }
 
   protected onMove(move: MoveInput): void {
+    this.sound.unlock();
     this.store.playerMove(move);
   }
 
+  protected onResign(): void {
+    this.confirm('Resign this game?', (): void => this.store.resign());
+  }
+
   protected onNewGame(): void {
-    const settings: Settings = this.store.settings();
-    this.store.startNewGame(settings.lastColorChoice, settings.lastLevelId);
+    if (this.playing()) {
+      this.confirm('Start a new game? The current game will be lost.', (): void =>
+        this.openNewGameDialog(),
+      );
+      return;
+    }
+    this.openNewGameDialog();
+  }
+
+  protected onStart(choice: NewGameChoice): void {
+    this.sound.unlock();
+    this.store.startNewGame(choice.colorChoice, choice.levelId);
+  }
+
+  protected onConfirmed(): void {
+    const action: (() => void) | null = this.pendingConfirmation;
+    this.pendingConfirmation = null;
+    action?.();
+  }
+
+  protected openSettings(): void {
+    this.settingsDialog()?.open();
+  }
+
+  protected openNewGameDialog(): void {
+    this.newGameDialog()?.open();
+  }
+
+  private confirm(message: string, action: () => void): void {
+    this.pendingConfirmation = action;
+    this.confirmDialog()?.open(message);
+  }
+
+  private snapshot(): Snapshot | null {
+    const record: GameRecord | null = this.store.record();
+    const position: Position | null = this.store.position();
+    return record === null || position === null ? null : { record, position };
+  }
+
+  private react(current: Snapshot | null): void {
+    const previous: Snapshot | null = this.previous;
+    this.previous = current;
+    if (current === null) {
+      return;
+    }
+    const kind: SoundKind | null = soundForChange(previous, current);
+    untracked((): void => {
+      if (kind !== null) {
+        this.sound.play(kind);
+      }
+      if (gameEnded(previous, current)) {
+        this.gameOverDialog()?.open();
+      }
+    });
   }
 
   private capturedBy(opponent: boolean): readonly PieceSymbol[] {

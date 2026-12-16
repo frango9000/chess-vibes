@@ -92,15 +92,23 @@ export function toMoveRows(sanMoves: readonly string[]): readonly MoveRow[] {
   `,
   template: `
     <div #viewport class="viewport">
-      <ol aria-label="Moves">
+      <ol role="list" aria-label="Moves">
         @for (row of rows(); track row.number) {
           <li>
             <span class="number">{{ row.number }}.</span>
-            <span class="move" [class.latest]="isLatest(row.number * 2 - 2)">{{ row.white }}</span>
+            <span
+              class="move"
+              [class.latest]="isLatest(row.number * 2 - 2)"
+              [attr.aria-current]="isLatest(row.number * 2 - 2) ? 'true' : null"
+              >{{ row.white }}</span
+            >
             @if (row.black !== null) {
-              <span class="move" [class.latest]="isLatest(row.number * 2 - 1)">{{
-                row.black
-              }}</span>
+              <span
+                class="move"
+                [class.latest]="isLatest(row.number * 2 - 1)"
+                [attr.aria-current]="isLatest(row.number * 2 - 1) ? 'true' : null"
+                >{{ row.black }}</span
+              >
             }
           </li>
         } @empty {
