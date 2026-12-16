@@ -49,7 +49,7 @@ function opposite(color: Color): Color {
   return color === 'w' ? 'b' : 'w';
 }
 
-function resignedBy(record: GameRecord): Color | null {
+function resigningColor(record: GameRecord): Color | null {
   return record.resigned ? record.playerColor : null;
 }
 
@@ -108,7 +108,7 @@ export function positionOf(record: GameRecord): Position {
   const chess: Chess = replay(record);
   const history: Move[] = chess.history({ verbose: true });
   const last: Move | undefined = history.at(-1);
-  const outcome: Outcome = outcomeOf(chess, resignedBy(record));
+  const outcome: Outcome = outcomeOf(chess, resigningColor(record));
 
   return {
     fen: chess.fen(),
@@ -123,7 +123,7 @@ export function positionOf(record: GameRecord): Position {
 
 export function playMove(record: GameRecord, move: MoveInput): GameRecord {
   const chess: Chess = replay(record);
-  const outcome: Outcome = outcomeOf(chess, resignedBy(record));
+  const outcome: Outcome = outcomeOf(chess, resigningColor(record));
   if (outcome.kind !== 'playing') {
     throw new IllegalMoveError(`The game is over: ${outcome.kind}`);
   }
@@ -138,12 +138,8 @@ export function playMove(record: GameRecord, move: MoveInput): GameRecord {
 
 export function takeBack(record: GameRecord): GameRecord {
   const playerParity: number = record.playerColor === 'w' ? 0 : 1;
-  let lastPlayerPly: number = -1;
-  record.sanMoves.forEach((_san: string, ply: number): void => {
-    if (ply % 2 === playerParity) {
-      lastPlayerPly = ply;
-    }
-  });
+  const lastPly: number = record.sanMoves.length - 1;
+  const lastPlayerPly: number = lastPly % 2 === playerParity ? lastPly : lastPly - 1;
   if (lastPlayerPly < 0) {
     return record;
   }
