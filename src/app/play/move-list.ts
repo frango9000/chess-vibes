@@ -2,8 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  DestroyRef,
+  afterNextRender,
   afterRenderEffect,
   computed,
+  inject,
   input,
   viewChild,
 } from '@angular/core';
@@ -37,23 +40,27 @@ export function toMoveRows(sanMoves: readonly string[]): readonly MoveRow[] {
       min-height: 0;
     }
 
-    ol {
+    .viewport {
       display: flex;
-      flex-direction: var(--moves-direction, row);
-      gap: 0.25rem 0.75rem;
+      align-items: flex-start;
+      justify-content: var(--moves-justify, flex-end);
       height: 100%;
-      margin: 0;
-      padding: 0.375rem 0.5rem;
       overflow: var(--moves-overflow, hidden);
       background: var(--panel);
+    }
+
+    ol {
+      display: flex;
+      flex: none;
+      flex-direction: var(--moves-direction, row);
+      gap: 0.25rem 0.75rem;
+      min-width: 100%;
+      margin: 0;
+      padding: 0.375rem 0.5rem;
       font-family: var(--font-moves);
       font-size: 0.9375rem;
       line-height: 1.5;
       list-style: none;
-    }
-
-    ol.clipped {
-      mask-image: var(--moves-mask, none);
     }
 
     li {
@@ -79,23 +86,28 @@ export function toMoveRows(sanMoves: readonly string[]): readonly MoveRow[] {
     }
 
     .empty {
+      margin-right: auto;
       color: var(--ink-soft);
     }
   `,
   template: `
-    <ol #list aria-label="Moves">
-      @for (row of rows(); track row.number) {
-        <li>
-          <span class="number">{{ row.number }}.</span>
-          <span class="move" [class.latest]="isLatest(row.number * 2 - 2)">{{ row.white }}</span>
-          @if (row.black !== null) {
-            <span class="move" [class.latest]="isLatest(row.number * 2 - 1)">{{ row.black }}</span>
-          }
-        </li>
-      } @empty {
-        <li class="empty">No moves yet</li>
-      }
-    </ol>
+    <div #viewport class="viewport">
+      <ol aria-label="Moves">
+        @for (row of rows(); track row.number) {
+          <li>
+            <span class="number">{{ row.number }}.</span>
+            <span class="move" [class.latest]="isLatest(row.number * 2 - 2)">{{ row.white }}</span>
+            @if (row.black !== null) {
+              <span class="move" [class.latest]="isLatest(row.number * 2 - 1)">{{
+                row.black
+              }}</span>
+            }
+          </li>
+        } @empty {
+          <li class="empty">No moves yet</li>
+        }
+      </ol>
+    </div>
   `,
 })
 export class MoveList {
@@ -105,20 +117,33 @@ export class MoveList {
     toMoveRows(this.moves()),
   );
 
-  private readonly list: Signal<ElementRef<HTMLElement>> =
-    viewChild.required<ElementRef<HTMLElement>>('list');
+  private readonly viewport: Signal<ElementRef<HTMLElement>> =
+    viewChild.required<ElementRef<HTMLElement>>('viewport');
 
   constructor() {
+    const destroyRef: DestroyRef = inject(DestroyRef);
     afterRenderEffect((): void => {
       this.moves();
-      const list: HTMLElement = this.list().nativeElement;
-      list.scrollTop = list.scrollHeight;
-      list.scrollLeft = list.scrollWidth;
-      list.classList.toggle('clipped', list.scrollLeft > 0);
+      this.scrollToEnd();
+    });
+    afterNextRender((): void => {
+      if (typeof ResizeObserver !== 'function') {
+        return;
+      }
+      const observer: ResizeObserver = new ResizeObserver((): void => this.scrollToEnd());
+      const viewport: HTMLElement = this.viewport().nativeElement;
+      observer.observe(viewport);
+      Array.from(viewport.children).forEach((child: Element): void => observer.observe(child));
+      destroyRef.onDestroy((): void => observer.disconnect());
     });
   }
 
   protected isLatest(ply: number): boolean {
     return ply === this.moves().length - 1;
+  }
+
+  private scrollToEnd(): void {
+    const viewport: HTMLElement = this.viewport().nativeElement;
+    viewport.scrollTop = viewport.scrollHeight;
   }
 }

@@ -6,8 +6,8 @@
   --gap: 0.5rem;
   --strip-height: 1.75rem;
   --moves-direction: row;
+  --moves-justify: flex-end;
   --moves-overflow: hidden;
-  --moves-mask: linear-gradient(90deg, transparent, #000 1.5rem);
   --moves-number-width: 0;
   --moves-cell-width: 0;
 
@@ -87,7 +87,7 @@ app-board {
   gap: var(--gap);
   margin: 0;
   padding: 0.25rem 0.5rem;
-  border: 1.5px solid var(--accent);
+  border: 1.5px solid var(--ink);
   font-size: 0.8125rem;
 }
 
@@ -99,8 +99,8 @@ app-board {
   .page {
     --gap: 1rem;
     --moves-direction: column;
+    --moves-justify: flex-start;
     --moves-overflow: hidden auto;
-    --moves-mask: none;
     --moves-number-width: 2.5ch;
     --moves-cell-width: 6ch;
 

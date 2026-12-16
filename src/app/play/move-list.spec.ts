@@ -32,6 +32,10 @@ describe('toMoveRows', () => {
 });
 
 describe('MoveList', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('should render one row per move number when moves are given', () => {
     const fixture: ComponentFixture<MoveList> = render(['e4', 'e5', 'Nf3']);
 
@@ -59,12 +63,39 @@ describe('MoveList', () => {
 
   it('should keep the latest move in view when the list grows', () => {
     const fixture: ComponentFixture<MoveList> = render(['e4']);
-    const list: HTMLElement = fixture.nativeElement.querySelector('ol');
-    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 480 });
+    const viewport: HTMLElement = fixture.nativeElement.querySelector('.viewport');
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 480 });
 
     fixture.componentRef.setInput('moves', ['e4', 'e5']);
     fixture.detectChanges();
 
-    expect(list.scrollTop).toBe(480);
+    expect(viewport.scrollTop).toBe(480);
+  });
+
+  it('should keep the latest move in view when the list is resized', () => {
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          callbacks.push(callback);
+        }
+
+        observe(): void {
+          return;
+        }
+
+        disconnect(): void {
+          return;
+        }
+      },
+    );
+    const fixture: ComponentFixture<MoveList> = render(['e4', 'e5']);
+    const viewport: HTMLElement = fixture.nativeElement.querySelector('.viewport');
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 640 });
+
+    callbacks.forEach((callback: () => void): void => callback());
+
+    expect(viewport.scrollTop).toBe(640);
   });
 });
