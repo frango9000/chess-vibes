@@ -59,7 +59,12 @@ export function moveCells(page: Page): Locator {
   return page.getByTestId('move-list').locator('.move');
 }
 
-export async function clickSquare(page: Page, square: string, orientation: Side): Promise<void> {
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+async function squareCenter(page: Page, square: string, orientation: Side): Promise<Point> {
   if (!SQUARE_PATTERN.test(square)) {
     throw new Error(`Not a square: ${square}`);
   }
@@ -75,7 +80,17 @@ export async function clickSquare(page: Page, square: string, orientation: Side)
   const column: number = orientation === 'w' ? file : BOARD_SIZE - 1 - file;
   const row: number = orientation === 'w' ? BOARD_SIZE - 1 - rank : rank;
   const size: number = box.width / BOARD_SIZE;
-  await page.mouse.click(box.x + (column + 0.5) * size, box.y + (row + 0.5) * size);
+  return { x: box.x + (column + 0.5) * size, y: box.y + (row + 0.5) * size };
+}
+
+export async function clickSquare(page: Page, square: string, orientation: Side): Promise<void> {
+  const point: Point = await squareCenter(page, square, orientation);
+  await page.mouse.click(point.x, point.y);
+}
+
+export async function hoverSquare(page: Page, square: string, orientation: Side): Promise<void> {
+  const point: Point = await squareCenter(page, square, orientation);
+  await page.mouse.move(point.x, point.y);
 }
 
 export async function movePiece(
@@ -98,9 +113,7 @@ export async function startGame(page: Page, color: Side, levelId: number): Promi
   await expect(page.getByTestId('opponent-strip')).toContainText(
     `Level ${levelId} of ${LEVEL_COUNT}`,
   );
-  await expect(page.getByTestId('board').locator('.cg-wrap')).toHaveClass(
-    ORIENTATION_CLASS[color],
-  );
+  await expect(page.getByTestId('board').locator('.cg-wrap')).toHaveClass(ORIENTATION_CLASS[color]);
 }
 
 export async function seedGame(page: Page, record: SeedRecord): Promise<void> {
