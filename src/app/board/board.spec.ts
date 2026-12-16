@@ -863,6 +863,73 @@ describe('Board', () => {
       expect(editMenus(harness.fixture)).toHaveLength(0);
     });
 
+    it('should emit the held move when the touch press is cancelled', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
+      userMove(harness, 'e2', 'e4');
+
+      pointer(harness, 'pointercancel', 'e4', 'w', 'touch');
+
+      expect(harness.moves).toEqual([{ from: 'e2', to: 'e4' }]);
+    });
+
+    it('should drop the held move without emitting when the board is destroyed during the press', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
+      userMove(harness, 'e2', 'e4');
+
+      harness.fixture.destroy();
+
+      expect(harness.moves).toEqual([]);
+      expect(harness.api.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should emit the held move when debug mode is switched off during the press', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
+      userMove(harness, 'e2', 'e4');
+
+      harness.fixture.componentRef.setInput('debug', false);
+      harness.fixture.detectChanges();
+
+      expect(harness.moves).toEqual([{ from: 'e2', to: 'e4' }]);
+    });
+
+    it('should show the promotion picker on release when a held move promotes', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf(PROMOTION_MOVES)), undefined, true);
+      pointer(harness, 'pointerdown', 'g8', 'w', 'touch');
+      userMove(harness, 'g7', 'g8');
+      const pickerBeforeRelease: HTMLElement | null =
+        harness.fixture.nativeElement.querySelector('.promotion-picker');
+
+      pointer(harness, 'pointerup', 'g8', 'w', 'touch');
+      harness.fixture.detectChanges();
+
+      expect(pickerBeforeRelease).toBeNull();
+      expect(buttonNamed(harness.fixture, 'Queen')).toBeDefined();
+      expect(harness.moves).toEqual([]);
+    });
+
+    it('should drop the held promotion and show no picker when a long press opens the menu', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf(PROMOTION_MOVES)), undefined, true);
+      pointer(harness, 'pointerdown', 'g8', 'w', 'touch');
+      userMove(harness, 'g7', 'g8');
+
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      harness.fixture.detectChanges();
+      pointer(harness, 'pointerup', 'g8', 'w', 'touch');
+      harness.fixture.detectChanges();
+
+      expect(harness.fixture.nativeElement.querySelector('.promotion-picker')).toBeNull();
+      expect(editMenus(harness.fixture)[0].getAttribute('aria-label')).toBe('Edit square g8');
+      expect(harness.moves).toEqual([]);
+    });
+
     it('should emit a touch move at once when debug mode is off', () => {
       const harness: Harness = setup(viewOf(recordOf([])));
       pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
