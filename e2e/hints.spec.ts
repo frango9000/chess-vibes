@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import {
+  boardMarks,
   clickSquare,
   expect,
   hoverSquare,
@@ -17,11 +18,6 @@ const BOARD_SIZE: number = 8;
 const CHECK_MOVES: readonly string[] = ['e4', 'f5', 'Qh5+'];
 const UNPAINTED: readonly string[] = ['transparent', 'rgba(0, 0, 0, 0)'];
 const CHROMIUM_ONLY: string = 'hover needs a mouse pointer, checked in Chromium only';
-
-// chessground pools its squares: an unused one stays in the DOM with display none
-function marks(page: Page, selector: string): Locator {
-  return page.getByTestId('board').locator(`cg-board square${selector}:visible`);
-}
 
 async function seedCapture(page: Page): Promise<void> {
   await seedGame(page, { playerColor: 'w', levelId: 1, sanMoves: CAPTURE_MOVES, resigned: false });
@@ -91,7 +87,7 @@ test('should mark legal destinations when the player holds a piece', async ({ pa
 
   await clickSquare(page, 'e2', 'w');
 
-  const destinations: Locator = marks(page, '.move-dest');
+  const destinations: Locator = boardMarks(page, '.move-dest');
   await expect(destinations).toHaveCount(2);
   expect(await squaresOf(page, '.move-dest')).toEqual(['e3', 'e4']);
   for (const paint of await Promise.all(
@@ -106,9 +102,9 @@ test('should mark risky destinations in red when a capture awaits there', async 
 
   await clickSquare(page, 'f1', 'w');
 
-  await expect(marks(page, '.risky')).toHaveCount(2);
+  await expect(boardMarks(page, '.risky')).toHaveCount(2);
   expect(await squaresOf(page, '.risky')).toEqual(['a6', 'c4']);
-  const { image, accent }: AccentPaint = await accentPaintOf(marks(page, '.risky').first());
+  const { image, accent }: AccentPaint = await accentPaintOf(boardMarks(page, '.risky').first());
   expect(accent).toMatch(/^rgb/);
   expect(image).toContain(accent);
 });
@@ -121,14 +117,14 @@ test(
 
     await tapSquare(page, 'f1', 'w');
 
-    await expect(marks(page, '.move-dest')).not.toHaveCount(0);
-    await expect(marks(page, '.risky')).toHaveCount(2);
+    await expect(boardMarks(page, '.move-dest')).not.toHaveCount(0);
+    await expect(boardMarks(page, '.risky')).toHaveCount(2);
     expect(await squaresOf(page, '.risky')).toEqual(['a6', 'c4']);
 
     await tapSquare(page, 'f1', 'w');
 
-    await expect(marks(page, '.move-dest')).toHaveCount(0);
-    await expect(marks(page, '.risky')).toHaveCount(0);
+    await expect(boardMarks(page, '.move-dest')).toHaveCount(0);
+    await expect(boardMarks(page, '.risky')).toHaveCount(0);
   },
 );
 
@@ -139,11 +135,11 @@ test('should outline the attackers when pointing at a risky square', async ({
   test.skip(browserName !== 'chromium', CHROMIUM_ONLY);
   await seedCapture(page);
   await clickSquare(page, 'f1', 'w');
-  await expect(marks(page, '.risky')).toHaveCount(2);
+  await expect(boardMarks(page, '.risky')).toHaveCount(2);
 
   await hoverSquare(page, 'c4', 'w');
 
-  await expect(marks(page, '.attacker')).toHaveCount(1);
+  await expect(boardMarks(page, '.attacker')).toHaveCount(1);
   expect(await squaresOf(page, '.attacker')).toEqual(['d5']);
 });
 
@@ -153,11 +149,11 @@ test("should preview a piece's moves on hover", async ({ page, browserName }) =>
 
   await hoverSquare(page, 'g8', 'w');
 
-  await expect(marks(page, '.preview')).toHaveCount(2);
+  await expect(boardMarks(page, '.preview')).toHaveCount(2);
 
   await page.mouse.move(0, 0);
 
-  await expect(marks(page, '.preview')).toHaveCount(0);
+  await expect(boardMarks(page, '.preview')).toHaveCount(0);
 });
 
 test('should ring a capture in a hover preview', async ({ page, browserName }) => {
@@ -166,12 +162,12 @@ test('should ring a capture in a hover preview', async ({ page, browserName }) =
 
   await hoverSquare(page, 'e4', 'w');
 
-  const rings: Locator = marks(page, '.preview.oc');
+  const rings: Locator = boardMarks(page, '.preview.oc');
   await expect(rings).toHaveCount(1);
   expect(await squaresOf(page, '.preview.oc')).toEqual(['d5']);
   const [image]: string[] = await paintOf(rings);
   expect(image).not.toBe('none');
-  const plain: Locator = marks(page, '.preview:not(.oc)');
+  const plain: Locator = boardMarks(page, '.preview:not(.oc)');
   await expect(plain).toHaveCount(1);
   expect(await squaresOf(page, '.preview:not(.oc)')).toEqual(['e5']);
 });
@@ -181,7 +177,7 @@ test('should paint the held piece square when the player selects it', async ({ p
 
   await clickSquare(page, 'e2', 'w');
 
-  const held: Locator = marks(page, '.selected');
+  const held: Locator = boardMarks(page, '.selected');
   await expect(held).toHaveCount(1);
   expect(await squaresOf(page, '.selected')).toEqual(['e2']);
   expect(UNPAINTED).not.toContain(await styleOf(held, 'background-color'));
@@ -190,7 +186,7 @@ test('should paint the held piece square when the player selects it', async ({ p
 test('should paint the last move squares when a move was played', async ({ page }) => {
   await seedCapture(page);
 
-  const lastMove: Locator = marks(page, '.last-move');
+  const lastMove: Locator = boardMarks(page, '.last-move');
   await expect(lastMove).toHaveCount(2);
   expect(await squaresOf(page, '.last-move')).toEqual(['d5', 'd7']);
   for (const color of await Promise.all(
@@ -205,7 +201,7 @@ test('should paint the last move squares when a move was played', async ({ page 
 test('should paint the king square when the player is in check', async ({ page }) => {
   await seedGame(page, { playerColor: 'b', levelId: 1, sanMoves: CHECK_MOVES, resigned: false });
 
-  const checked: Locator = marks(page, '.check');
+  const checked: Locator = boardMarks(page, '.check');
   await expect(checked).toHaveCount(1);
   expect(await squaresOf(page, '.check', 'b')).toEqual(['e8']);
   expect(await styleOf(checked, 'background-image')).not.toBe('none');

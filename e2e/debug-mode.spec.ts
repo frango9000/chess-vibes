@@ -87,8 +87,8 @@ test('should keep an edited board after a reload', async ({ page }) => {
   await expect(page.getByTestId('board').locator('cg-board')).toBeVisible();
   await expect(page.getByTestId('new-game-dialog')).toBeHidden();
   await expect(page.getByTestId('move-edit')).toBeVisible();
+  await expect.poll((): Promise<number> => piecesAt(page, 'e8', 'w')).toBe(1);
   await expect.poll((): Promise<number> => piecesAt(page, 'd8', 'w')).toBe(0);
-  expect(await piecesAt(page, 'e8', 'w')).toBe(1);
 });
 
 test.describe('long press', () => {
