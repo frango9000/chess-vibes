@@ -109,7 +109,7 @@ Calls made after the builder check (the owner may overrule any):
 - **Empty segments merge.** An edit to a segment with no moves changes that segment's start instead
   of opening a new one. The move list shows a "position edited" line at the start of every segment
   whose start is not the standard position.
-- **Small rules:** an edit that changes nothing is ignored; edits make no sound; any edit clears
+- **Small rules:** an edit that changes nothing is ignored; edits make no sound, except that an edit that ends the game plays the usual game-over sound; any edit clears
   `resigned`; a paused board counts as an unfinished game on reload; move numbers in a segment
   come from its starting position (a segment can start with Black to move).
 

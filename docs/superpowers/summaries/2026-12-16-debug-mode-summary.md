@@ -8,7 +8,6 @@ A Debug mode switch in Settings lets the player right-click or long-press any sq
 
 ## Deferred / non-blocking findings
 
-- `src/app/play/play-events.ts:22` — an edit that ends the game plays the game-over sound (spec: "edits make no sound" vs "usual game over") → owner's call; suppress when move count unchanged
 - `src/app/play/play-events.ts:10` — an edit turning one finished result into another reopens no dialog → also fire on finished-outcome change
 - `src/app/board/edit-menu.ts:94` — the outside tap that closes the menu also selects a piece → stop propagation on the closing pointerdown
 - `src/app/board/edit-menu.ts` — no focus return on close, no aria-modal or focus trap; right-click on the open menu shows the browser menu → accessibility polish
@@ -30,7 +29,7 @@ A Debug mode switch in Settings lets the player right-click or long-press any sq
 
 ## Action items
 
-- [ ] Decide whether a game-ending edit should play the game-over sound
+None
 
 ## Rulings
 
@@ -39,7 +38,7 @@ A Debug mode switch in Settings lets the player right-click or long-press any sq
 - More than 32 pieces pauses the board (`too-many-pieces`, `MAX_PIECES = 32`), and the spec now lists it — cost if wrong: one spec sentence and one problem kind
 - Two test fixtures that had 33 pieces by accident were corrected — cost if wrong: two tests reworded
 - The edit menu closes only when the position (FEN) changes — cost if wrong: one condition
-- Game-over sound after a game-ending edit left as is, surfaced to owner — cost if wrong: one condition in `soundForChange`
+- An edit that ends the game plays the game-over sound, as part of the usual game over (owner confirmed) — cost if wrong: one condition in `soundForChange`
 
 ## Notable
 
