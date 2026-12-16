@@ -87,6 +87,16 @@ function seedGame(storage: MemoryStore, record: GameRecord): void {
   saveGame(storage, record);
 }
 
+async function playFoolsMate(store: PlayStore, gateway: FakeGateway): Promise<void> {
+  store.startNewGame('w', 1);
+  store.playerMove(fromUci('f2f3'));
+  gateway.answer(0, 'e7e5');
+  await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+  store.playerMove(fromUci('g2g4'));
+  gateway.answer(1, 'd8h4');
+  await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+}
+
 function sanMoves(store: PlayStore): readonly string[] | undefined {
   return store.record()?.sanMoves;
 }
@@ -191,7 +201,7 @@ describe('PlayStore', () => {
     expect(loadGame(storage)?.sanMoves).toEqual(['e4', 'e5']);
   });
 
-  it('should let the computer move first when the player is black', async () => {
+  it('should let the computer move first when the player is black', () => {
     const { store, gateway }: Fixture = setup();
 
     store.startNewGame('b', 1);
@@ -230,7 +240,7 @@ describe('PlayStore', () => {
     expect(gateway.searches).toHaveLength(1);
   });
 
-  it('should move for the computer when a restored game has the computer to move', async () => {
+  it('should move for the computer when a restored game has the computer to move', () => {
     const storage: MemoryStore = new MemoryStore();
     seedGame(storage, { playerColor: 'b', levelId: 1, sanMoves: [], resigned: false });
     const { store, gateway }: Fixture = setup([], storage);
@@ -266,7 +276,7 @@ describe('PlayStore', () => {
     expect(gateway.searches).toHaveLength(0);
   });
 
-  it('should not ask the engine when a restored game is already over', () => {
+  it('should forget the game when a restored game is already over', () => {
     const storage: MemoryStore = new MemoryStore();
     seedGame(storage, {
       playerColor: 'w',
@@ -278,9 +288,21 @@ describe('PlayStore', () => {
 
     store.restore();
 
-    expect(store.position()?.outcome.kind).toBe('checkmate');
+    expect(store.record()).toBeNull();
+    expect(loadGame(storage)).toBeNull();
     expect(store.thinking()).toBe(false);
     expect(gateway.searches).toHaveLength(0);
+  });
+
+  it('should forget the game when a restored game was resigned', () => {
+    const storage: MemoryStore = new MemoryStore();
+    seedGame(storage, { playerColor: 'w', levelId: 1, sanMoves: ['e4'], resigned: true });
+    const { store }: Fixture = setup([], storage);
+
+    store.restore();
+
+    expect(store.record()).toBeNull();
+    expect(loadGame(storage)).toBeNull();
   });
 
   it('should ignore a board move when the computer is thinking', () => {
@@ -295,21 +317,24 @@ describe('PlayStore', () => {
     expect(gateway.searches).toHaveLength(1);
   });
 
-  it('should ignore a board move when the game is over', () => {
-    const storage: MemoryStore = new MemoryStore();
-    seedGame(storage, {
-      playerColor: 'w',
-      levelId: 1,
-      sanMoves: [...FOOLS_MATE_BEFORE_MATE, 'Qh4#'],
-      resigned: false,
-    });
-    const { store, gateway }: Fixture = setup([], storage);
-    store.restore();
+  it('should ignore a board move when the game is over', async () => {
+    const { store, gateway }: Fixture = setup();
+    await playFoolsMate(store, gateway);
 
-    store.playerMove(E2E4);
+    store.playerMove(fromUci('d2d4'));
 
     expect(sanMoves(store)).toEqual([...FOOLS_MATE_BEFORE_MATE, 'Qh4#']);
-    expect(gateway.searches).toHaveLength(0);
+    expect(gateway.searches).toHaveLength(2);
+  });
+
+  it('should take back the mating pair when the game ended in checkmate during the session', async () => {
+    const { store, gateway }: Fixture = setup();
+    await playFoolsMate(store, gateway);
+
+    store.takeBack();
+
+    expect(sanMoves(store)).toEqual(['f3', 'e5']);
+    expect(store.position()?.outcome.kind).toBe('playing');
   });
 
   it('should ignore a board move when there is no game', () => {

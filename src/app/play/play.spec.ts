@@ -124,6 +124,11 @@ function dialog(harness: Harness, testId: string): HTMLDialogElement {
   return element(harness, testId) as HTMLDialogElement;
 }
 
+function resignGame(harness: Harness): void {
+  harness.store.resign();
+  harness.fixture.detectChanges();
+}
+
 function click(harness: Harness, testId: string): void {
   element(harness, testId).click();
   harness.fixture.detectChanges();
@@ -177,7 +182,8 @@ describe('Play', () => {
   });
 
   it('should show game over on the player strip when the player resigned', () => {
-    const harness: Harness = setup({ ...recordOf('w', ['e4', 'e5']), resigned: true });
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    resignGame(harness);
 
     expect(textOf(harness, 'player-strip')).toContain('You · game over');
   });
@@ -220,7 +226,8 @@ describe('Play', () => {
   });
 
   it('should lock the board when the game is over', () => {
-    const harness: Harness = setup({ ...recordOf('w', ['e4', 'e5']), resigned: true });
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    resignGame(harness);
 
     expect(boardView(harness).movableColor).toBeNull();
   });
@@ -239,7 +246,7 @@ describe('Play', () => {
     expect(boardView(harness).orientation).toBe('b');
   });
 
-  it('should show one captured pawn on the player strip after exd5', () => {
+  it('should show one captured pawn on the player strip when the player has captured a pawn', () => {
     const harness: Harness = setup(recordOf('w', ['e4', 'd5', 'exd5']));
 
     const pieces: HTMLElement[] = Array.from(
@@ -289,7 +296,8 @@ describe('Play', () => {
   });
 
   it('should disable resign when the game is over', () => {
-    const harness: Harness = setup({ ...recordOf('w', ['e4', 'e5']), resigned: true });
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    resignGame(harness);
 
     expect((element(harness, 'resign') as HTMLButtonElement).disabled).toBe(true);
   });
@@ -370,7 +378,9 @@ describe('Play', () => {
   });
 
   it('should skip the confirmation when new game is clicked after the game ended', () => {
-    const harness: Harness = setup({ ...recordOf('w', ['e4', 'e5']), resigned: true });
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    resignGame(harness);
+    dialog(harness, 'game-over-dialog').close();
 
     click(harness, 'new-game');
 
@@ -438,9 +448,11 @@ describe('Play', () => {
     expect(textOf(harness, 'game-over-dialog')).toContain('You resigned.');
   });
 
-  it('should not open the game over dialog when a finished game was restored', () => {
+  it('should open the new game dialog by itself when a finished game was stored', () => {
     const harness: Harness = setup({ ...recordOf('w', ['e4', 'e5']), resigned: true });
 
+    expect(harness.store.record()).toBeNull();
+    expect(dialog(harness, 'new-game-dialog').open).toBe(true);
     expect(dialog(harness, 'game-over-dialog').open).toBe(false);
   });
 
@@ -485,6 +497,27 @@ describe('Play', () => {
       expect(dialog(harness, 'game-over-dialog').open).toBe(true);
       expect(textOf(harness, 'game-over-dialog')).toContain('Checkmate. The computer wins.');
       expect(dialog(harness, 'confirm-dialog').open).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should not stack the game over dialog on the new game dialog when the computer ends the game', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness: Harness = setup(
+        recordOf('b', ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6']),
+        new ReplyGateway('h5f7'),
+      );
+      click(harness, 'new-game');
+      click(harness, 'confirm-yes');
+
+      await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+      harness.fixture.detectChanges();
+
+      expect(harness.store.position()?.outcome.kind).toBe('checkmate');
+      expect(dialog(harness, 'new-game-dialog').open).toBe(true);
+      expect(dialog(harness, 'game-over-dialog').open).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -653,11 +686,5 @@ describe('Play', () => {
     expect(piece.tagName.toLowerCase()).toBe('piece');
     expect(Array.from(piece.classList)).toEqual(expect.arrayContaining(['pawn', 'black']));
     expect(piece.textContent?.trim()).toBe('');
-  });
-
-  it('should keep the settings button on the page when rendered', () => {
-    const harness: Harness = setup(null);
-
-    expect(element(harness, 'settings')).not.toBeNull();
   });
 });

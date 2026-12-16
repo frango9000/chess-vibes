@@ -230,7 +230,9 @@ export class Play {
       if (gameEnded(previous, current)) {
         this.confirmDialog()?.close();
         this.pendingConfirmation = null;
-        this.gameOverDialog()?.open();
+        if (this.newGameDialog()?.isOpen() !== true) {
+          this.gameOverDialog()?.open();
+        }
       }
     });
   }

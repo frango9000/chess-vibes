@@ -111,6 +111,10 @@ export class NewGameDialog {
     openModal(this.dialog().nativeElement, 'input[type="radio"]:checked');
   }
 
+  isOpen(): boolean {
+    return this.dialog().nativeElement.open;
+  }
+
   protected onLevelInput(event: Event): void {
     this.levelId.set(Number((event.target as HTMLInputElement).value));
   }

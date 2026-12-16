@@ -99,7 +99,7 @@ export class PlayStore {
   restore(): void {
     this.invalidateTurn();
     this.settingsState.set(loadSettings(this.storage));
-    this.recordState.set(loadGame(this.storage));
+    this.recordState.set(this.loadUnfinishedGame());
     this.startComputerTurn();
   }
 
@@ -168,6 +168,15 @@ export class PlayStore {
     const settings: Settings = { ...this.settingsState(), ...patch };
     this.settingsState.set(settings);
     saveSettings(this.storage, settings);
+  }
+
+  private loadUnfinishedGame(): GameRecord | null {
+    const stored: GameRecord | null = loadGame(this.storage);
+    if (stored === null || positionOf(stored).outcome.kind === 'playing') {
+      return stored;
+    }
+    saveGame(this.storage, null);
+    return null;
   }
 
   private resolveColor(colorChoice: ColorChoice): Color {
