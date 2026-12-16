@@ -16,6 +16,22 @@ function element<T extends HTMLElement>(
   return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
 }
 
+function queueCloseEvent(fixture: ComponentFixture<ConfirmDialog>): void {
+  const dialog: HTMLDialogElement = element<HTMLDialogElement>(fixture, 'confirm-dialog');
+  dialog.close = (returnValue?: string): void => {
+    if (!dialog.open) {
+      return;
+    }
+    if (returnValue !== undefined) {
+      dialog.returnValue = returnValue;
+    }
+    dialog.removeAttribute('open');
+    queueMicrotask((): void => {
+      dialog.dispatchEvent(new Event('close'));
+    });
+  };
+}
+
 describe('ConfirmDialog', () => {
   it('should show the message when opened', () => {
     const fixture: ComponentFixture<ConfirmDialog> = render();
@@ -83,6 +99,56 @@ describe('ConfirmDialog', () => {
     element<HTMLButtonElement>(fixture, 'confirm-yes').click();
 
     expect(dismissed).toBe(0);
+  });
+
+  it('should not emit dismissed when yes was clicked and the browser fires close later', async () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+    queueCloseEvent(fixture);
+    let dismissed: number = 0;
+    let confirmed: number = 0;
+    fixture.componentInstance.dismissed.subscribe((): void => {
+      dismissed += 1;
+    });
+    fixture.componentInstance.confirmed.subscribe((): void => {
+      confirmed += 1;
+    });
+    fixture.componentInstance.open('Resign this game?');
+
+    element<HTMLButtonElement>(fixture, 'confirm-yes').click();
+    await Promise.resolve();
+
+    expect(confirmed).toBe(1);
+    expect(dismissed).toBe(0);
+  });
+
+  it('should emit dismissed when no was clicked and the browser fires close later', async () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+    queueCloseEvent(fixture);
+    let dismissed: number = 0;
+    fixture.componentInstance.dismissed.subscribe((): void => {
+      dismissed += 1;
+    });
+    fixture.componentInstance.open('Resign this game?');
+
+    element<HTMLButtonElement>(fixture, 'confirm-no').click();
+    await Promise.resolve();
+
+    expect(dismissed).toBe(1);
+  });
+
+  it('should emit dismissed when the dialog is dismissed after an earlier yes', () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+    let dismissed: number = 0;
+    fixture.componentInstance.dismissed.subscribe((): void => {
+      dismissed += 1;
+    });
+    fixture.componentInstance.open('Resign this game?');
+    element<HTMLButtonElement>(fixture, 'confirm-yes').click();
+    fixture.componentInstance.open('Start a new game?');
+
+    element<HTMLDialogElement>(fixture, 'confirm-dialog').close();
+
+    expect(dismissed).toBe(1);
   });
 
   it('should close when asked to from outside', () => {

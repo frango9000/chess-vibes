@@ -5,9 +5,12 @@ function showModal(this: HTMLDialogElement): void {
   this.setAttribute('open', '');
 }
 
-function close(this: HTMLDialogElement): void {
+function close(this: HTMLDialogElement, returnValue?: string): void {
   if (!this.open) {
     return;
+  }
+  if (returnValue !== undefined) {
+    this.returnValue = returnValue;
   }
   this.removeAttribute('open');
   this.dispatchEvent(new Event('close'));

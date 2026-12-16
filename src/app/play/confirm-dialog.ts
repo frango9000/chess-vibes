@@ -11,6 +11,8 @@ import {
 import type { OutputEmitterRef, Signal, WritableSignal } from '@angular/core';
 import { closeModal, openModal } from './dialog';
 
+const ANSWER_YES: string = 'yes';
+
 @Component({
   selector: 'app-confirm-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,7 +46,6 @@ export class ConfirmDialog {
 
   protected readonly message: WritableSignal<string> = signal<string>('');
 
-  private answering: boolean = false;
   private readonly changeDetector: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly dialog: Signal<ElementRef<HTMLDialogElement>> =
     viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -52,7 +53,9 @@ export class ConfirmDialog {
   open(message: string): void {
     this.message.set(message);
     this.changeDetector.detectChanges();
-    openModal(this.dialog().nativeElement, '[data-initial-focus]');
+    const dialog: HTMLDialogElement = this.dialog().nativeElement;
+    dialog.returnValue = '';
+    openModal(dialog, '[data-initial-focus]');
   }
 
   close(): void {
@@ -60,14 +63,12 @@ export class ConfirmDialog {
   }
 
   protected confirm(): void {
-    this.answering = true;
-    this.close();
-    this.answering = false;
+    closeModal(this.dialog().nativeElement, ANSWER_YES);
     this.confirmed.emit();
   }
 
   protected onClosed(): void {
-    if (!this.answering) {
+    if (this.dialog().nativeElement.returnValue !== ANSWER_YES) {
       this.dismissed.emit();
     }
   }

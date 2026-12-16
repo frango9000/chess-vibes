@@ -230,7 +230,7 @@ describe('game rules', () => {
       expect(next.sanMoves).toEqual(['f3', 'e5', 'g4']);
     });
 
-    it('should remove the computer reply and the player move when the computer is to move', () => {
+    it('should remove only the player move when the computer has not replied yet', () => {
       const record: GameRecord = withSan(['e4', 'e5', 'Nf3'], 'w');
 
       const next: GameRecord = takeBack(record);

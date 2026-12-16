@@ -5,8 +5,8 @@ export function openModal(dialog: HTMLDialogElement, focusSelector: string): voi
   dialog.querySelector<HTMLElement>(focusSelector)?.focus();
 }
 
-export function closeModal(dialog: HTMLDialogElement): void {
+export function closeModal(dialog: HTMLDialogElement, returnValue?: string): void {
   if (dialog.open) {
-    dialog.close();
+    dialog.close(returnValue);
   }
 }
