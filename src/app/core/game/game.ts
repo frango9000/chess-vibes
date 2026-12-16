@@ -43,10 +43,14 @@ export interface Position {
 
 export class IllegalMoveError extends Error {}
 
-const UCI_PATTERN = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
+const UCI_PATTERN: RegExp = /^([a-h][1-8])([a-h][1-8])([qrbn])?$/;
 
 function opposite(color: Color): Color {
   return color === 'w' ? 'b' : 'w';
+}
+
+function resignedBy(record: GameRecord): Color | null {
+  return record.resigned ? record.playerColor : null;
 }
 
 function replay(record: GameRecord): Chess {
@@ -104,23 +108,25 @@ export function positionOf(record: GameRecord): Position {
   const chess: Chess = replay(record);
   const history: Move[] = chess.history({ verbose: true });
   const last: Move | undefined = history.at(-1);
+  const outcome: Outcome = outcomeOf(chess, resignedBy(record));
 
   return {
     fen: chess.fen(),
     turn: chess.turn(),
     inCheck: chess.inCheck(),
-    outcome: outcomeOf(chess, record.resigned ? record.playerColor : null),
-    legalMoves: chess.moves({ verbose: true }).map(toMoveInput),
+    outcome,
+    legalMoves: outcome.kind === 'playing' ? chess.moves({ verbose: true }).map(toMoveInput) : [],
     lastMove: last === undefined ? null : [last.from, last.to],
     capturedBy: capturedPieces(history),
   };
 }
 
 export function playMove(record: GameRecord, move: MoveInput): GameRecord {
-  if (record.resigned) {
-    throw new IllegalMoveError('The game is over: a player resigned');
-  }
   const chess: Chess = replay(record);
+  const outcome: Outcome = outcomeOf(chess, resignedBy(record));
+  if (outcome.kind !== 'playing') {
+    throw new IllegalMoveError(`The game is over: ${outcome.kind}`);
+  }
   try {
     const played: Move = chess.move({ from: move.from, to: move.to, promotion: move.promotion });
     return { ...record, sanMoves: [...record.sanMoves, played.san] };
@@ -132,7 +138,7 @@ export function playMove(record: GameRecord, move: MoveInput): GameRecord {
 
 export function takeBack(record: GameRecord): GameRecord {
   const playerParity: number = record.playerColor === 'w' ? 0 : 1;
-  let lastPlayerPly = -1;
+  let lastPlayerPly: number = -1;
   record.sanMoves.forEach((_san: string, ply: number): void => {
     if (ply % 2 === playerParity) {
       lastPlayerPly = ply;

@@ -86,6 +86,12 @@ describe('game rules', () => {
       expect(() => playMove(record, { from: 'g7', to: 'g8' })).toThrow(IllegalMoveError);
     });
 
+    it('should throw IllegalMoveError when a draw has been declared', () => {
+      const record: GameRecord = withSan(['Nf3', 'Nf6', 'Ng1', 'Ng8', 'Nf3', 'Nf6', 'Ng1', 'Ng8']);
+
+      expect(() => playMove(record, { from: 'e2', to: 'e4' })).toThrow(IllegalMoveError);
+    });
+
     it('should throw IllegalMoveError when the player has resigned', () => {
       const record: GameRecord = resign(newGame('w', 3));
 
@@ -131,6 +137,21 @@ describe('game rules', () => {
       const chess: Chess = chessFrom(['Nf3', 'Nf6', 'Ng1', 'Ng8', 'Nf3', 'Nf6', 'Ng1', 'Ng8']);
 
       expect(outcomeOf(chess, null)).toEqual({ kind: 'draw', reason: 'threefold-repetition' });
+    });
+
+    it('should list no legal moves when a draw has been declared', () => {
+      const position: Position = positionOf(
+        withSan(['Nf3', 'Nf6', 'Ng1', 'Ng8', 'Nf3', 'Nf6', 'Ng1', 'Ng8']),
+      );
+
+      expect(position.outcome).toEqual({ kind: 'draw', reason: 'threefold-repetition' });
+      expect(position.legalMoves).toEqual([]);
+    });
+
+    it('should list no legal moves when the player has resigned', () => {
+      const position: Position = positionOf(resign(withSan(['e4', 'e5'])));
+
+      expect(position.legalMoves).toEqual([]);
     });
 
     it('should report playing when the game is still open', () => {
