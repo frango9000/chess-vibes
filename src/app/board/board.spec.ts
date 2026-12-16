@@ -790,6 +790,26 @@ describe('Board', () => {
       expect(lastSetConfig(harness.api).movable?.color).toBe('white');
     });
 
+    it('should open the menu for the square under the promotion picker when it is right-clicked', () => {
+      const harness: Harness = setup(viewOf(recordOf(PROMOTION_MOVES)), undefined, true);
+      userMove(harness, 'g7', 'g8');
+      const picker: HTMLElement = harness.fixture.nativeElement.querySelector('.promotion-picker');
+      const point: Point = centerOf('a1');
+      const event: MouseEvent = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: point.x,
+        clientY: point.y,
+      });
+
+      picker.dispatchEvent(event);
+      harness.fixture.detectChanges();
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(harness.fixture.nativeElement.querySelector('.promotion-picker')).toBeNull();
+      expect(editMenus(harness.fixture)[0].getAttribute('aria-label')).toBe('Edit square a1');
+    });
+
     it('should clear the hint marks when the menu opens', () => {
       const harness: Harness = setup(viewOf(recordOf(['e4', 'd5'])), undefined, true);
       hold(harness, 'f1');

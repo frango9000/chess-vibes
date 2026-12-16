@@ -108,7 +108,12 @@ function prefersReducedMotion(): boolean {
       />
     }
     @if (pending(); as promotion) {
-      <div class="promotion-picker" role="dialog" aria-label="Choose a promotion piece">
+      <div
+        class="promotion-picker"
+        role="dialog"
+        aria-label="Choose a promotion piece"
+        (contextmenu)="onContextMenu($event)"
+      >
         @for (piece of promotion.choices; track piece) {
           <button type="button" (click)="choose(piece)">{{ labelOf(piece) }}</button>
         }
