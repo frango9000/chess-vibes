@@ -600,6 +600,7 @@ describe('Board', () => {
   describe('debug mode', () => {
     afterEach(() => {
       vi.useRealTimers();
+      vi.restoreAllMocks();
       document.body.innerHTML = '';
     });
 
@@ -868,9 +869,11 @@ describe('Board', () => {
       const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
       pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
       userMove(harness, 'e2', 'e4');
+      const beforeCancel: readonly MoveInput[] = [...harness.moves];
 
       pointer(harness, 'pointercancel', 'e4', 'w', 'touch');
 
+      expect(beforeCancel).toEqual([]);
       expect(harness.moves).toEqual([{ from: 'e2', to: 'e4' }]);
     });
 
@@ -879,10 +882,14 @@ describe('Board', () => {
       const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
       pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
       userMove(harness, 'e2', 'e4');
+      const warn: Mock<(...data: unknown[]) => void> = vi
+        .spyOn(console, 'warn')
+        .mockImplementation((): void => undefined);
 
       harness.fixture.destroy();
 
       expect(harness.moves).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
       expect(harness.api.destroy).toHaveBeenCalledTimes(1);
     });
 
@@ -891,10 +898,12 @@ describe('Board', () => {
       const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
       pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
       userMove(harness, 'e2', 'e4');
+      const beforeDebugOff: readonly MoveInput[] = [...harness.moves];
 
       harness.fixture.componentRef.setInput('debug', false);
       harness.fixture.detectChanges();
 
+      expect(beforeDebugOff).toEqual([]);
       expect(harness.moves).toEqual([{ from: 'e2', to: 'e4' }]);
     });
 
