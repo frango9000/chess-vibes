@@ -804,6 +804,17 @@ describe('Play', () => {
     );
   });
 
+  it('should word too many pawns and promoted pieces in plain words when the board is paused', () => {
+    expect(problemText({ kind: 'too-many-pawns', color: 'w' })).toBe('White has more than 8 pawns');
+    expect(problemText({ kind: 'too-many-pawns', color: 'b' })).toBe('Black has more than 8 pawns');
+    expect(problemText({ kind: 'too-many-promoted', color: 'w' })).toBe(
+      'White has more pieces than its missing pawns could have become',
+    );
+    expect(problemText({ kind: 'too-many-promoted', color: 'b' })).toBe(
+      'Black has more pieces than its missing pawns could have become',
+    );
+  });
+
   it('should show no banner when the board is playable', () => {
     const harness: Harness = setup(
       recordOf('w', ['e4', 'e5']),

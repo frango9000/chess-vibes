@@ -16,7 +16,7 @@ import { LEVELS } from '../core/difficulty/levels';
 import type { Level } from '../core/difficulty/levels';
 import { START_FEN, isFinished, takeBack } from '../core/game/game';
 import type { GameRecord, MoveInput, Outcome, Position, Segment } from '../core/game/game';
-import { MAX_PIECES } from '../core/game/problems';
+import { MAX_PAWNS, MAX_PIECES } from '../core/game/problems';
 import type { PositionProblem } from '../core/game/problems';
 import { ConfirmDialog } from './confirm-dialog';
 import { Controls } from './controls';
@@ -53,6 +53,10 @@ export function problemText(problem: PositionProblem): string {
       return `${colorName(problem.color)} has more than one king`;
     case 'pawn-on-back-rank':
       return `${colorName(problem.color)} has a pawn on the back rank`;
+    case 'too-many-pawns':
+      return `${colorName(problem.color)} has more than ${MAX_PAWNS} pawns`;
+    case 'too-many-promoted':
+      return `${colorName(problem.color)} has more pieces than its missing pawns could have become`;
     case 'opponent-in-check':
       return `${colorName(problem.color)} is in check but it is ${colorName(opposite(problem.color))}'s turn`;
     case 'too-many-pieces':

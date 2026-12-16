@@ -59,7 +59,10 @@ describe('soundForChange', () => {
 
 describe('soundForChange after an edit', () => {
   it('should return no sound when an edit gives check', () => {
-    const checking: GameRecord = editSquare(opening, 'd2', { color: 'b', type: 'q' });
+    const checking: GameRecord = editSquare(editSquare(opening, 'd8', null), 'd2', {
+      color: 'b',
+      type: 'q',
+    });
 
     expect(positionOf(checking).inCheck).toBe(true);
     expect(soundForChange(snapshot(opening), snapshot(checking))).toBeNull();

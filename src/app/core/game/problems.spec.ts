@@ -21,13 +21,13 @@ describe('positionProblems', () => {
   });
 
   it('should report a pawn on the back rank when a pawn stands on the last rank', () => {
-    const fen: string = 'Pnbqkbnr/1ppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const fen: string = 'Pnbqkbnr/1ppppppp/8/8/8/8/1PPPPPPP/RNBQKBNR w KQkq - 0 1';
 
     expect(positionProblems(fen)).toEqual([{ kind: 'pawn-on-back-rank', color: 'w' }]);
   });
 
   it('should report a pawn on the back rank when a black pawn stands on the first rank', () => {
-    const fen: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNp w KQkq - 0 1';
+    const fen: string = 'rnbqkbnr/ppppppp1/8/8/8/8/PPPPPPPP/RNBQKBNp w KQkq - 0 1';
 
     expect(positionProblems(fen)).toEqual([{ kind: 'pawn-on-back-rank', color: 'b' }]);
   });
@@ -97,7 +97,10 @@ describe('positionProblems', () => {
   it('should report too many pieces when the board holds 33', () => {
     const fen: string = 'rnbqkbnr/pppppppp/8/8/4Q3/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-    expect(positionProblems(fen)).toEqual([{ kind: 'too-many-pieces' }]);
+    expect(positionProblems(fen)).toEqual([
+      { kind: 'too-many-promoted', color: 'w' },
+      { kind: 'too-many-pieces' },
+    ]);
   });
 
   it('should list too many pieces after the problems of each colour when both apply', () => {
@@ -107,6 +110,55 @@ describe('positionProblems', () => {
       { kind: 'extra-kings', color: 'w' },
       { kind: 'too-many-pieces' },
     ]);
+  });
+
+  it('should report too many pawns when a side has nine', () => {
+    const fen: string = 'rnbqkbnr/pppppppp/8/8/8/4P3/PPPPPPPP/RNBQKB1R w KQkq - 0 1';
+
+    expect(positionProblems(fen)).toEqual([{ kind: 'too-many-pawns', color: 'w' }]);
+  });
+
+  it('should report too many promoted pieces when a side keeps 8 pawns and has 3 knights', () => {
+    const fen: string = 'rnbqkbnr/pppppppp/8/8/8/3N4/PPPPPPPP/RN1QKBNR w KQkq - 0 1';
+
+    expect(positionProblems(fen)).toEqual([{ kind: 'too-many-promoted', color: 'w' }]);
+  });
+
+  it('should report too many promoted pieces when a side has 7 pawns and 4 queens', () => {
+    const fen: string = '4k3/8/8/8/8/8/1PPPPPPP/QQQQK3 w - - 0 1';
+
+    expect(positionProblems(fen)).toEqual([{ kind: 'too-many-promoted', color: 'w' }]);
+  });
+
+  it('should report no problems when a side has 7 pawns and 2 queens', () => {
+    const fen: string = '4k3/8/8/8/8/8/1PPPPPPP/QQ2K3 w - - 0 1';
+
+    expect(positionProblems(fen)).toEqual([]);
+  });
+
+  it('should report no problems when a side keeps 8 pawns and its 2 bishops share a square colour', () => {
+    const fen: string = 'rnbqkbnr/pppppppp/8/8/8/4B3/PPPPPPPP/RNBQK1NR w KQkq - 0 1';
+
+    expect(positionProblems(fen)).toEqual([]);
+  });
+
+  it('should report pawn and promotion problems of both colours when each side has one', () => {
+    const fen: string = 'rnnqkbnr/pppppppp/8/8/8/4P3/PPPPPPPP/RNBQKB1R w KQkq - 0 1';
+
+    expect(positionProblems(fen)).toEqual([
+      { kind: 'too-many-pawns', color: 'w' },
+      { kind: 'too-many-promoted', color: 'b' },
+    ]);
+  });
+
+  it('should list too many pawns between the back-rank and check problems when all apply', () => {
+    const fen: string = '4k3/8/8/8/8/8/PPPPPPPP/P3K2r b - - 0 1';
+
+    const kinds: readonly string[] = positionProblems(fen).map(
+      (problem: PositionProblem): string => problem.kind,
+    );
+
+    expect(kinds).toEqual(['pawn-on-back-rank', 'too-many-pawns', 'opponent-in-check']);
   });
 
   it('should not throw when the position cannot be parsed', () => {

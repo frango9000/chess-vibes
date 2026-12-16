@@ -6,6 +6,8 @@ export type PositionProblem =
   | { readonly kind: 'missing-king'; readonly color: Color }
   | { readonly kind: 'extra-kings'; readonly color: Color }
   | { readonly kind: 'pawn-on-back-rank'; readonly color: Color }
+  | { readonly kind: 'too-many-pawns'; readonly color: Color }
+  | { readonly kind: 'too-many-promoted'; readonly color: Color }
   | { readonly kind: 'opponent-in-check'; readonly color: Color }
   | { readonly kind: 'too-many-pieces' };
 
@@ -16,6 +18,9 @@ interface Cell {
 
 // Stockfish refuses a position with more pieces than this
 export const MAX_PIECES: number = 32;
+// Stockfish also refuses a side with more pawns than this, or with more pieces than its
+// missing pawns could have promoted to
+export const MAX_PAWNS: number = 8;
 
 const COLORS: readonly Color[] = ['w', 'b'];
 const CASTLING_PATTERN: RegExp = /^(?:-|K?Q?k?q?)$/;
@@ -145,6 +150,31 @@ function kingCount(board: Board, color: Color): number {
   return piecesOf(board, color).filter((piece: PlacedPiece): boolean => piece.type === 'k').length;
 }
 
+function countOf(pieces: readonly PlacedPiece[], type: PlacedPiece['type']): number {
+  return pieces.filter((piece: PlacedPiece): boolean => piece.type === type).length;
+}
+
+function promotedPieceCount(pieces: readonly PlacedPiece[]): number {
+  return (
+    Math.max(0, countOf(pieces, 'q') - 1) +
+    Math.max(0, countOf(pieces, 'r') - 2) +
+    Math.max(0, countOf(pieces, 'b') - 2) +
+    Math.max(0, countOf(pieces, 'n') - 2)
+  );
+}
+
+function materialProblem(board: Board, color: Color): PositionProblem | null {
+  const pieces: readonly PlacedPiece[] = piecesOf(board, color);
+  const pawns: number = countOf(pieces, 'p');
+  if (pawns > MAX_PAWNS) {
+    return { kind: 'too-many-pawns', color };
+  }
+  if (promotedPieceCount(pieces) > MAX_PAWNS - pawns) {
+    return { kind: 'too-many-promoted', color };
+  }
+  return null;
+}
+
 function isInCheck(board: Board, color: Color): boolean {
   const king: Cell | null = findKing(board, color);
   return king !== null && isAttacked(board, king, color === 'w' ? 'b' : 'w');
@@ -166,6 +196,10 @@ function problemsOfColor(
   }
   if (hasPawnOnBackRank(board, color)) {
     problems.push({ kind: 'pawn-on-back-rank', color });
+  }
+  const material: PositionProblem | null = materialProblem(board, color);
+  if (material !== null) {
+    problems.push(material);
   }
   if (checkable && color !== turn && isInCheck(board, color)) {
     problems.push({ kind: 'opponent-in-check', color });

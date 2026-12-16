@@ -76,6 +76,27 @@ test('should pause the board when a queen added to the start position makes 33 p
   await expect(boardMarks(page, '.move-dest')).toHaveCount(0);
 });
 
+test('should pause the board until a pawn is gone when a knight is added beside all 8 pawns', async ({
+  page,
+}) => {
+  await startGame(page, 'w', 1);
+  await enableDebugMode(page);
+
+  await editSquare(page, 'a3', 'edit-w-n', 'w');
+
+  await expect(page.getByTestId('paused-banner')).toContainText(
+    'White has more pieces than its missing pawns could have become',
+  );
+  await expect(moveCells(page)).toHaveCount(0);
+
+  await editSquare(page, 'a2', 'edit-empty', 'w');
+
+  await expect(page.getByTestId('paused-banner')).toBeHidden();
+  await movePiece(page, 'e2', 'e4', 'w');
+  await expect(moveCells(page).first()).toHaveText('e4');
+  await expect(moveCells(page)).toHaveCount(2, { timeout: REPLY_TIMEOUT_MS });
+});
+
 test('should keep an edited board after a reload', async ({ page }) => {
   await startGame(page, 'w', 1);
   await enableDebugMode(page);

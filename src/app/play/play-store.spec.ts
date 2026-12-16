@@ -389,10 +389,28 @@ describe('PlayStore', () => {
 
     expect(store.position()?.outcome).toEqual({
       kind: 'paused',
-      problems: [{ kind: 'too-many-pieces' }],
+      problems: [{ kind: 'too-many-promoted', color: 'w' }, { kind: 'too-many-pieces' }],
     });
     expect(store.thinking()).toBe(false);
     expect(gateway.searches).toHaveLength(1);
+  });
+
+  it('should not ask the engine when an edit adds a knight while all 8 pawns remain', () => {
+    const { store, gateway }: Fixture = setup();
+    store.updateSettings({ debugMode: true });
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+    store.editSquare('d1', null);
+    const searchesBefore: number = gateway.searches.length;
+
+    store.editSquare('a3', { color: 'w', type: 'n' });
+
+    expect(store.position()?.outcome).toEqual({
+      kind: 'paused',
+      problems: [{ kind: 'too-many-promoted', color: 'w' }],
+    });
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(searchesBefore);
   });
 
   it("should start the computer's turn when an edit leaves it to move", () => {
