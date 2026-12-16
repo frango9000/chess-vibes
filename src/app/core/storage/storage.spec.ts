@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { START_FEN } from '../game/game';
 import type { GameRecord } from '../game/game';
+import { positionProblems } from '../game/problems';
 import {
   DEFAULT_SETTINGS,
   GAME_KEY,
@@ -89,6 +90,7 @@ const EDITED_GAME: GameRecord = {
 };
 
 const PAUSED_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w kq - 0 1';
+const OVER_PROMOTED_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/3N4/PPPPPPPP/RN1QKBNR w KQkq - 0 1';
 const CROWDED_FEN: string = 'rnbqkbnr/pppppppp/8/8/4Q3/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const PAUSED_GAME: GameRecord = {
@@ -306,6 +308,25 @@ describe('game storage', () => {
     const game: GameRecord | null = loadGame(store);
 
     expect(game).toEqual(PAUSED_GAME);
+  });
+
+  it('should load an over-promoted board as paused when its last segment has no moves', () => {
+    const store: MemoryStore = new MemoryStore();
+    const overPromoted: GameRecord = {
+      playerColor: 'w',
+      levelId: 2,
+      segments: [{ startFen: OVER_PROMOTED_FEN, sanMoves: [] }],
+      resigned: false,
+    };
+    store.setItem(GAME_KEY, entry(overPromoted));
+
+    const game: GameRecord | null = loadGame(store);
+
+    expect(game).toEqual(overPromoted);
+    expect(positionProblems(game?.segments.at(-1)?.startFen ?? '')).toContainEqual({
+      kind: 'too-many-promoted',
+      color: 'w',
+    });
   });
 
   it.each<[string, string]>([
