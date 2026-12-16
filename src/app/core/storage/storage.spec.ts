@@ -41,6 +41,19 @@ class FailingStore extends MemoryStore {
   }
 }
 
+class ReadFailingStore extends MemoryStore {
+  removeCalls: number = 0;
+
+  override getItem(): string | null {
+    throw new Error('storage unavailable');
+  }
+
+  override removeItem(key: string): void {
+    this.removeCalls += 1;
+    super.removeItem(key);
+  }
+}
+
 class WriteFailingStore extends MemoryStore {
   override setItem(): void {
     throw new Error('quota exceeded');
@@ -211,6 +224,7 @@ describe('game storage', () => {
     ['the value is not an object', '[]'],
     ['the version is not 1', entry(GAME, 2)],
     ['the data is not an object', entry(null)],
+    ['the data is missing', JSON.stringify({ version: 1 })],
     ['playerColor is not w or b', entry({ ...GAME, playerColor: 'x' })],
     ['playerColor has the wrong type', entry({ ...GAME, playerColor: 1 })],
     ['levelId is below 1', entry({ ...GAME, levelId: 0 })],
@@ -240,10 +254,15 @@ describe('game storage', () => {
     expect(game).toBeNull();
   });
 
-  it('should return null when reading the store throws', () => {
-    const game: GameRecord | null = loadGame(new FailingStore());
+  it('should return null and keep the entry when reading the store throws', () => {
+    const store: ReadFailingStore = new ReadFailingStore();
+    store.items.set(GAME_KEY, entry(GAME));
+
+    const game: GameRecord | null = loadGame(store);
 
     expect(game).toBeNull();
+    expect(store.removeCalls).toBe(0);
+    expect(store.items.has(GAME_KEY)).toBe(true);
   });
 
   it('should remove the entry when the record is null', () => {

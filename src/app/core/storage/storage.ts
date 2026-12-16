@@ -53,16 +53,27 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item: unknown): boolean => typeof item === 'string');
 }
 
-function readEntryData(store: KeyValueStore, key: string): unknown {
+type Entry =
+  | { readonly status: 'absent' | 'unreadable' | 'invalid' }
+  | { readonly status: 'valid'; readonly data: unknown };
+
+function readEntry(store: KeyValueStore, key: string): Entry {
+  let raw: string | null;
   try {
-    const raw: string | null = store.getItem(key);
-    if (raw === null) {
-      return undefined;
-    }
-    const parsed: unknown = JSON.parse(raw);
-    return isRecord(parsed) && parsed['version'] === STORAGE_VERSION ? parsed['data'] : null;
+    raw = store.getItem(key);
   } catch {
-    return null;
+    return { status: 'unreadable' };
+  }
+  if (raw === null) {
+    return { status: 'absent' };
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isRecord(parsed) && parsed['version'] === STORAGE_VERSION
+      ? { status: 'valid', data: parsed['data'] }
+      : { status: 'invalid' };
+  } catch {
+    return { status: 'invalid' };
   }
 }
 
@@ -127,7 +138,9 @@ function toGameRecord(data: unknown): GameRecord | null {
 }
 
 export function loadSettings(store: KeyValueStore): Settings {
-  return toSettings(readEntryData(store, SETTINGS_KEY)) ?? { ...DEFAULT_SETTINGS };
+  const entry: Entry = readEntry(store, SETTINGS_KEY);
+  const settings: Settings | null = entry.status === 'valid' ? toSettings(entry.data) : null;
+  return settings ?? { ...DEFAULT_SETTINGS };
 }
 
 export function saveSettings(store: KeyValueStore, settings: Settings): boolean {
@@ -135,11 +148,11 @@ export function saveSettings(store: KeyValueStore, settings: Settings): boolean 
 }
 
 export function loadGame(store: KeyValueStore): GameRecord | null {
-  const data: unknown = readEntryData(store, GAME_KEY);
-  if (data === undefined) {
+  const entry: Entry = readEntry(store, GAME_KEY);
+  if (entry.status === 'absent' || entry.status === 'unreadable') {
     return null;
   }
-  const record: GameRecord | null = toGameRecord(data);
+  const record: GameRecord | null = entry.status === 'valid' ? toGameRecord(entry.data) : null;
   if (record === null) {
     tryRemove(store, GAME_KEY);
   }
