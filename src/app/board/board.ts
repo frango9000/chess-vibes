@@ -127,10 +127,21 @@ export class Board {
   }
 
   private handleUserMove(from: Square, to: Square): void {
-    const choices: readonly PromotionPiece[] = promotionChoices(this.view().legalMoves, from, to);
+    if (this.api === null) {
+      return;
+    }
+    const view: BoardView = this.view();
+    const isLegal: boolean = view.legalMoves.some(
+      (move: MoveInput): boolean => move.from === from && move.to === to,
+    );
+    if (view.movableColor === null || !isLegal) {
+      this.resync();
+      return;
+    }
+    const choices: readonly PromotionPiece[] = promotionChoices(view.legalMoves, from, to);
     if (choices.length > 0) {
       this.pending.set({ from, to, choices });
-      this.api?.set({ movable: { color: undefined } });
+      this.api.set({ movable: { color: undefined } });
       return;
     }
     this.moved.emit({ from, to });

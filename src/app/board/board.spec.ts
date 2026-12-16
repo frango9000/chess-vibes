@@ -168,6 +168,41 @@ describe('Board', () => {
     expect(lastSetConfig(harness.api).lastMove).toEqual(['e2', 'e4']);
   });
 
+  it('should emit nothing and resync when a late move is no longer legal in the current view', () => {
+    const harness: Harness = setup(viewOf(recordOf([])));
+    const next: BoardView = viewOf(recordOf(['e4']));
+    harness.fixture.componentRef.setInput('view', next);
+    harness.fixture.detectChanges();
+    harness.api.set.mockClear();
+
+    userMove(harness, 'e2', 'e4');
+
+    expect(harness.moves).toEqual([]);
+    expect(lastSetConfig(harness.api).fen).toBe(next.fen);
+  });
+
+  it('should emit nothing and resync when a move arrives while nobody may move', () => {
+    const view: BoardView = { ...viewOf(recordOf([])), movableColor: null };
+    const harness: Harness = setup(view);
+    harness.api.set.mockClear();
+
+    userMove(harness, 'e2', 'e4');
+
+    expect(harness.moves).toEqual([]);
+    expect(lastSetConfig(harness.api).fen).toBe(view.fen);
+  });
+
+  it('should ignore a move callback when the component is already destroyed', () => {
+    const harness: Harness = setup(viewOf(recordOf([])));
+    harness.fixture.destroy();
+    harness.api.set.mockClear();
+
+    userMove(harness, 'e2', 'e4');
+
+    expect(harness.moves).toEqual([]);
+    expect(harness.api.set).not.toHaveBeenCalled();
+  });
+
   it('should show the picker and not emit when a pawn reaches the last rank', () => {
     const harness: Harness = setup(viewOf(recordOf(PROMOTION_MOVES)));
 

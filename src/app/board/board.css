@@ -1,6 +1,4 @@
 app-board {
-  --board-light: #eeeed2;
-  --board-dark: #769656;
   position: relative;
   display: block;
   width: 100%;
@@ -13,12 +11,12 @@ app-board .board-host {
 }
 
 app-board cg-board {
-  background-color: var(--board-dark);
+  background-color: var(--board-dark, #b7b1a4);
   background-image: conic-gradient(
     transparent 25%,
-    var(--board-light) 0 50%,
+    var(--board-light, #fbf9f3) 0 50%,
     transparent 0 75%,
-    var(--board-light) 0
+    var(--board-light, #fbf9f3) 0
   );
   background-size: 25% 25%;
 }
