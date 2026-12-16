@@ -1,0 +1,105 @@
+import {
+  expect,
+  test as base,
+  type ConsoleMessage,
+  type Locator,
+  type Page,
+} from '@playwright/test';
+
+export type Side = 'w' | 'b';
+
+export interface SeedRecord {
+  readonly playerColor: Side;
+  readonly levelId: number;
+  readonly sanMoves: readonly string[];
+  readonly resigned: boolean;
+}
+
+const GAME_KEY: string = 'chess-vibes.game';
+const FILES: string = 'abcdefgh';
+const BOARD_SIZE: number = 8;
+const SQUARE_PATTERN: RegExp = /^[a-h][1-8]$/;
+
+export const REPLY_TIMEOUT_MS = 10_000;
+
+function collectConsoleErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (message: ConsoleMessage): void => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error: Error) => errors.push(error.message));
+  return errors;
+}
+
+function policyErrors(errors: readonly string[]): string[] {
+  return errors.filter((error: string) => error.includes('Content Security Policy'));
+}
+
+export const test = base.extend<{ policyGuard: void }>({
+  policyGuard: [
+    async ({ page }, use): Promise<void> => {
+      const errors: string[] = collectConsoleErrors(page);
+      await use();
+      expect(policyErrors(errors)).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
+
+export function moveCells(page: Page): Locator {
+  return page.getByTestId('move-list').locator('.move');
+}
+
+export async function clickSquare(page: Page, square: string, orientation: Side): Promise<void> {
+  if (!SQUARE_PATTERN.test(square)) {
+    throw new Error(`Not a square: ${square}`);
+  }
+  const box: { x: number; y: number; width: number; height: number } | null = await page
+    .getByTestId('board')
+    .locator('cg-board')
+    .boundingBox();
+  if (box === null) {
+    throw new Error('The board is not visible');
+  }
+  const file: number = FILES.indexOf(square[0]);
+  const rank: number = Number(square[1]) - 1;
+  const column: number = orientation === 'w' ? file : BOARD_SIZE - 1 - file;
+  const row: number = orientation === 'w' ? BOARD_SIZE - 1 - rank : rank;
+  const size: number = box.width / BOARD_SIZE;
+  await page.mouse.click(box.x + (column + 0.5) * size, box.y + (row + 0.5) * size);
+}
+
+export async function movePiece(
+  page: Page,
+  from: string,
+  to: string,
+  orientation: Side,
+): Promise<void> {
+  await clickSquare(page, from, orientation);
+  await clickSquare(page, to, orientation);
+}
+
+export async function startGame(page: Page, color: Side, levelId: number): Promise<void> {
+  await page.goto('./');
+  await expect(page.getByTestId('new-game-dialog')).toBeVisible();
+  await page.getByTestId(`color-${color}`).check();
+  await page.getByTestId('level-slider').fill(String(levelId));
+  await page.getByTestId('start').click();
+  await expect(page.getByTestId('new-game-dialog')).toBeHidden();
+}
+
+export async function seedGame(page: Page, record: SeedRecord): Promise<void> {
+  await page.goto('./');
+  await page.evaluate(([key, value]: [string, string]): void => localStorage.setItem(key, value), [
+    GAME_KEY,
+    JSON.stringify({ version: 1, data: record }),
+  ] as [string, string]);
+  await page.reload();
+  await expect(page.getByTestId('board').locator('cg-board')).toBeVisible();
+  await expect(page.getByTestId('new-game-dialog')).toBeHidden();
+  await expect(moveCells(page)).toHaveCount(record.sanMoves.length);
+}

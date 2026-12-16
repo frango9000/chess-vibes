@@ -19,42 +19,52 @@ const CONTENT_TYPES = {
   '.ico': 'image/x-icon',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
   '.txt': 'text/plain; charset=utf-8',
 };
 
-function resolveFile(urlPath) {
-  if (!urlPath.startsWith(BASE_PATH)) {
-    return null;
+function resolveFile(rawUrl) {
+  let relative;
+  try {
+    const urlPath = new URL(rawUrl, 'http://localhost').pathname;
+    if (!urlPath.startsWith(BASE_PATH)) {
+      return { status: 404 };
+    }
+    relative = decodeURIComponent(urlPath.slice(BASE_PATH.length) || 'index.html');
+  } catch {
+    return { status: 400 };
   }
-  const relative = urlPath.slice(BASE_PATH.length) || 'index.html';
-  const file = normalize(join(ROOT, decodeURIComponent(relative)));
-  return file.startsWith(ROOT + sep) ? file : null;
+  const file = normalize(join(ROOT, relative));
+  return file.startsWith(ROOT + sep) ? { file } : { status: 404 };
 }
 
-function notFound(response) {
-  response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-  response.end('Not found');
+function fail(response, status) {
+  response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });
+  response.end(status === 400 ? 'Bad request' : 'Not found');
 }
 
 const server = createServer(async (request, response) => {
-  const file = resolveFile(new URL(request.url ?? '/', 'http://localhost').pathname);
-  if (file === null) {
-    notFound(response);
+  const resolved = resolveFile(request.url ?? '/');
+  if (resolved.file === undefined) {
+    fail(response, resolved.status);
     return;
   }
   try {
-    const info = await stat(file);
+    const info = await stat(resolved.file);
     if (!info.isFile()) {
-      notFound(response);
+      fail(response, 404);
       return;
     }
     response.writeHead(200, {
-      'Content-Type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
+      'Content-Type': CONTENT_TYPES[extname(resolved.file)] ?? 'application/octet-stream',
       'Content-Length': info.size,
     });
-    createReadStream(file).pipe(response);
+    const stream = createReadStream(resolved.file);
+    stream.on('error', () => response.destroy());
+    stream.pipe(response);
   } catch {
-    notFound(response);
+    fail(response, 404);
   }
 });
 
