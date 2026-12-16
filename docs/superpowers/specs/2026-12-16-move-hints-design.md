@@ -63,9 +63,10 @@ the latest move and the primary action, plus these danger marks and check, which
 
 - "Could capture it" = after the move, the opponent has a legal move that captures the moved
   piece: one landing on the destination, or an en passant capture of a pawn that just advanced two
-  squares. chess.js `attackers()` is not used: it counts pinned pieces and a king stepping into
+  squares. chess.js `attackers()` alone is not enough: it counts pinned pieces and a king stepping into
   check, which would mark safe squares red (checked 2026-12-16: a pinned knight is an "attacker" but
-  has no legal capture; an en passant capture is a legal capture but not an "attacker"). Defended
+  has no legal capture; an en passant capture is a legal capture but not an "attacker"). It may
+  serve as a cheap candidate list, each candidate confirmed by its legal moves. Defended
   squares still count as risky. A king's legal moves never land on attacked squares, so king
   destinations are never red.
 - Promotion destinations are judged with the promoted queen.
