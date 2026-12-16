@@ -11,8 +11,10 @@ app-board .board-host {
 }
 
 /* chessground shrinks cg-container to a multiple of 8 device pixels, so the outline goes on it,
-   not on the host, or a gap shows on the right and bottom. */
+   not on the host, and it is centred so the leftover pixels split evenly left and right. */
 app-board cg-container {
+  inset-inline: 0;
+  margin-inline: auto;
   outline: 2px solid var(--ink);
 }
 

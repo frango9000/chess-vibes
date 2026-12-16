@@ -77,6 +77,19 @@ test.describe('layout', () => {
       }
     });
 
+    test(`should centre the squares across the board area when the screen is ${label}`, async ({
+      page,
+    }) => {
+      await openSeededGame(page, size);
+
+      const area: Box = await boxOf(page.getByTestId('board'));
+      const squares: Box = await boxOf(page.getByTestId('board').locator('cg-board'));
+      const left: number = squares.x - area.x;
+      const right: number = area.x + area.width - (squares.x + squares.width);
+
+      expect(Math.abs(left - right)).toBeLessThanOrEqual(SUBPIXEL);
+    });
+
     test(`should draw the board outline flush with the squares when the screen is ${label}`, async ({
       page,
     }) => {
