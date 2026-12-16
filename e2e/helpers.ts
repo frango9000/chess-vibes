@@ -59,12 +59,12 @@ export function moveCells(page: Page): Locator {
   return page.getByTestId('move-list').locator('.move');
 }
 
-interface Point {
+export interface Point {
   readonly x: number;
   readonly y: number;
 }
 
-async function squareCenter(page: Page, square: string, orientation: Side): Promise<Point> {
+export async function squareCenter(page: Page, square: string, orientation: Side): Promise<Point> {
   if (!SQUARE_PATTERN.test(square)) {
     throw new Error(`Not a square: ${square}`);
   }
@@ -93,6 +93,15 @@ export async function tapSquare(page: Page, square: string, orientation: Side): 
   await page.touchscreen.tap(point.x, point.y);
 }
 
+export async function rightClickSquare(
+  page: Page,
+  square: string,
+  orientation: Side,
+): Promise<void> {
+  const point: Point = await squareCenter(page, square, orientation);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+}
+
 export async function hoverSquare(page: Page, square: string, orientation: Side): Promise<void> {
   const point: Point = await squareCenter(page, square, orientation);
   await page.mouse.move(point.x, point.y);
@@ -119,6 +128,42 @@ export async function startGame(page: Page, color: Side, levelId: number): Promi
     `Level ${levelId} of ${LEVEL_COUNT}`,
   );
   await expect(page.getByTestId('board').locator('.cg-wrap')).toHaveClass(ORIENTATION_CLASS[color]);
+}
+
+export async function enableDebugMode(page: Page): Promise<void> {
+  await page.getByTestId('settings').click();
+  await page.getByTestId('debug-toggle').check();
+  await page.getByTestId('settings-close').click();
+  await expect(page.getByTestId('settings-dialog')).toBeHidden();
+  await expect(page.getByTestId('debug-tag')).toBeVisible();
+}
+
+export async function editSquare(
+  page: Page,
+  square: string,
+  testId: string,
+  orientation: Side,
+): Promise<void> {
+  await rightClickSquare(page, square, orientation);
+  await page.getByTestId(testId).click();
+  await expect(page.getByTestId('edit-menu')).toBeHidden();
+}
+
+export async function piecesAt(page: Page, square: string, orientation: Side): Promise<number> {
+  const point: Point = await squareCenter(page, square, orientation);
+  return page.evaluate(
+    ({ x, y }: Point): number =>
+      Array.from(document.querySelectorAll('cg-board piece')).filter((piece: Element): boolean => {
+        const box: DOMRect = piece.getBoundingClientRect();
+        return box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
+      }).length,
+    point,
+  );
+}
+
+// chessground pools its squares: an unused one stays in the DOM with display none
+export function boardMarks(page: Page, selector: string): Locator {
+  return page.getByTestId('board').locator(`cg-board square${selector}:visible`);
 }
 
 export async function seedGame(page: Page, record: SeedRecord): Promise<void> {
