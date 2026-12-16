@@ -224,7 +224,9 @@ readonly edited: OutputEmitterRef<SquareEdit>;
 
 - With `debug()` true: `contextmenu` on the board is prevented and opens the menu for the square
   under the pointer (`squareAt`); a touch `pointerdown` held `LONG_PRESS_MS` without moving more
-  than `LONG_PRESS_SLOP_PX` opens it too, and that press must not select, drag or move a piece. A
+  than `LONG_PRESS_SLOP_PX` opens it too, and that press must not select, drag or move a piece
+  (probed: chessground selects the touched piece when a hold is released, so the board must undo or
+  prevent that selection). A
   second open for the same press (Android fires `contextmenu` on long-press) is ignored. Opening
   the menu releases a held piece, closes the promotion picker as a cancel, and clears hint marks.
   The menu sits next to the square, stays inside the board, closes on Escape, on a choice, and on a
@@ -314,8 +316,14 @@ export function problemText(problem: PositionProblem): string;
     e2 shows `move-dest`.
   - `should keep an edited board after a reload`: d8 empty, reload → d8 still empty, `move-edit`
     visible.
-  - `should open the edit menu on a long press @touch` (touch-webkit project): dispatch a touch
-    `pointerdown` on e2, wait 600 ms, `pointerup` → `edit-menu` visible and no `square.selected`.
+  - `should open the edit menu on a long press` (Chromium only, in a `describe` with
+    `test.use({ hasTouch: true })`; not tagged `@touch`): through a CDP session
+    (`page.context().newCDPSession(page)`) send `Input.dispatchTouchEvent` `touchStart` at the e2
+    centre, wait 600 ms, `touchEnd` → `edit-menu` visible and no `square.selected`. Probed: this
+    reaches chessground for real (without the fix, the hold-and-release leaves e2 selected), while
+    WebKit cannot build synthetic `Touch` objects ("Illegal constructor"). Chromium's touch
+    emulation fires no `contextmenu` on a hold, so the Android "open once" path stays a unit test
+    (Task 4).
 - [ ] **Step 2: Run** `yarn build && yarn e2e`. Expected: PASS, no Content Security Policy
   errors. A failure is a defect in Tasks 1-5: fix it there with a unit test.
 - [ ] **Step 3: Commit** `test(e2e): cover debug mode editing, pausing and reload`.
