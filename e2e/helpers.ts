@@ -19,6 +19,11 @@ const GAME_KEY: string = 'chess-vibes.game';
 const FILES: string = 'abcdefgh';
 const BOARD_SIZE: number = 8;
 const SQUARE_PATTERN: RegExp = /^[a-h][1-8]$/;
+const LEVEL_COUNT: number = 8;
+const ORIENTATION_CLASS: Readonly<Record<Side, RegExp>> = {
+  w: /\borientation-white\b/,
+  b: /\borientation-black\b/,
+};
 
 export const REPLY_TIMEOUT_MS: number = 10_000;
 
@@ -90,6 +95,12 @@ export async function startGame(page: Page, color: Side, levelId: number): Promi
   await page.getByTestId('level-slider').fill(String(levelId));
   await page.getByTestId('start').click();
   await expect(page.getByTestId('new-game-dialog')).toBeHidden();
+  await expect(page.getByTestId('opponent-strip')).toContainText(
+    `Level ${levelId} of ${LEVEL_COUNT}`,
+  );
+  await expect(page.getByTestId('board').locator('.cg-wrap')).toHaveClass(
+    ORIENTATION_CLASS[color],
+  );
 }
 
 export async function seedGame(page: Page, record: SeedRecord): Promise<void> {
