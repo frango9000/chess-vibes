@@ -1,0 +1,270 @@
+import { describe, expect, it } from 'vitest';
+import type { GameRecord } from '../game/game';
+import {
+  DEFAULT_SETTINGS,
+  GAME_KEY,
+  SETTINGS_KEY,
+  loadGame,
+  loadSettings,
+  saveGame,
+  saveSettings,
+} from './storage';
+import type { KeyValueStore, Settings } from './storage';
+
+class MemoryStore implements KeyValueStore {
+  readonly items: Map<string, string> = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.items.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.items.set(key, value);
+  }
+
+  removeItem(key: string): void {
+    this.items.delete(key);
+  }
+}
+
+class FailingStore extends MemoryStore {
+  override getItem(): string | null {
+    throw new Error('storage unavailable');
+  }
+
+  override setItem(): void {
+    throw new Error('quota exceeded');
+  }
+
+  override removeItem(): void {
+    throw new Error('storage unavailable');
+  }
+}
+
+class WriteFailingStore extends MemoryStore {
+  override setItem(): void {
+    throw new Error('quota exceeded');
+  }
+}
+
+class RemoveFailingStore extends MemoryStore {
+  override removeItem(): void {
+    throw new Error('storage unavailable');
+  }
+}
+
+function entry(data: unknown, version: unknown = 1): string {
+  return JSON.stringify({ version, data });
+}
+
+const GAME: GameRecord = {
+  playerColor: 'b',
+  levelId: 3,
+  sanMoves: ['e4', 'e5', 'Nf3'],
+  resigned: false,
+};
+
+const SETTINGS: Settings = {
+  soundOn: false,
+  boardFlipped: true,
+  lastLevelId: 5,
+  lastColorChoice: 'random',
+};
+
+describe('settings storage', () => {
+  it('should return the defaults when the store is empty', () => {
+    const store: MemoryStore = new MemoryStore();
+
+    const settings: Settings = loadSettings(store);
+
+    expect(settings).toEqual({
+      soundOn: true,
+      boardFlipped: false,
+      lastLevelId: 1,
+      lastColorChoice: 'w',
+    });
+    expect(settings).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('should return saved settings when they were stored before', () => {
+    const store: MemoryStore = new MemoryStore();
+
+    const saved: boolean = saveSettings(store, SETTINGS);
+
+    expect(saved).toBe(true);
+    expect(loadSettings(store)).toEqual(SETTINGS);
+  });
+
+  it('should store the settings under the settings key with version 1', () => {
+    const store: MemoryStore = new MemoryStore();
+
+    saveSettings(store, SETTINGS);
+
+    expect(SETTINGS_KEY).toBe('chess-vibes.settings');
+    expect(JSON.parse(store.getItem(SETTINGS_KEY) ?? '')).toEqual({ version: 1, data: SETTINGS });
+  });
+
+  it('should return a new object when loading defaults', () => {
+    const store: MemoryStore = new MemoryStore();
+
+    const settings: Settings = loadSettings(store);
+
+    expect(settings).not.toBe(DEFAULT_SETTINGS);
+  });
+
+  it.each<[string, string]>([
+    ['the JSON is malformed', '{not json'],
+    ['the value is not an object', '42'],
+    ['the value is null', 'null'],
+    ['the version is not 1', entry(SETTINGS, 2)],
+    ['the version is missing', JSON.stringify({ data: SETTINGS })],
+    ['the data is missing', JSON.stringify({ version: 1 })],
+    ['the data is not an object', entry('settings')],
+    ['soundOn has the wrong type', entry({ ...SETTINGS, soundOn: 'yes' })],
+    ['boardFlipped has the wrong type', entry({ ...SETTINGS, boardFlipped: 1 })],
+    ['lastLevelId has the wrong type', entry({ ...SETTINGS, lastLevelId: '3' })],
+    ['lastLevelId is below 1', entry({ ...SETTINGS, lastLevelId: 0 })],
+    ['lastLevelId is above 8', entry({ ...SETTINGS, lastLevelId: 9 })],
+    ['lastLevelId is not an integer', entry({ ...SETTINGS, lastLevelId: 2.5 })],
+    ['lastColorChoice is unknown', entry({ ...SETTINGS, lastColorChoice: 'x' })],
+    ['a field is missing', entry({ soundOn: true, boardFlipped: false, lastLevelId: 1 })],
+  ])('should return the defaults when %s', (_reason: string, raw: string) => {
+    const store: MemoryStore = new MemoryStore();
+    store.setItem(SETTINGS_KEY, raw);
+
+    const settings: Settings = loadSettings(store);
+
+    expect(settings).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('should return the defaults when reading the store throws', () => {
+    const settings: Settings = loadSettings(new FailingStore());
+
+    expect(settings).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('should drop unknown extra fields when loading settings', () => {
+    const store: MemoryStore = new MemoryStore();
+    store.setItem(SETTINGS_KEY, entry({ ...SETTINGS, extra: 'x' }));
+
+    const settings: Settings = loadSettings(store);
+
+    expect(settings).toEqual(SETTINGS);
+  });
+
+  it('should return false and not throw when the store rejects a write', () => {
+    const saved: boolean = saveSettings(new WriteFailingStore(), SETTINGS);
+
+    expect(saved).toBe(false);
+  });
+});
+
+describe('game storage', () => {
+  it('should return null when the store is empty', () => {
+    const store: MemoryStore = new MemoryStore();
+
+    const game: GameRecord | null = loadGame(store);
+
+    expect(game).toBeNull();
+  });
+
+  it('should return the saved game when it was stored before', () => {
+    const store: MemoryStore = new MemoryStore();
+
+    const saved: boolean = saveGame(store, GAME);
+
+    expect(saved).toBe(true);
+    expect(loadGame(store)).toEqual(GAME);
+  });
+
+  it('should store the game under the game key with version 1', () => {
+    const store: MemoryStore = new MemoryStore();
+
+    saveGame(store, GAME);
+
+    expect(GAME_KEY).toBe('chess-vibes.game');
+    expect(JSON.parse(store.getItem(GAME_KEY) ?? '')).toEqual({ version: 1, data: GAME });
+  });
+
+  it('should return a resigned game when it was saved as resigned', () => {
+    const store: MemoryStore = new MemoryStore();
+    const resigned: GameRecord = { ...GAME, resigned: true };
+    saveGame(store, resigned);
+
+    const game: GameRecord | null = loadGame(store);
+
+    expect(game).toEqual(resigned);
+  });
+
+  it('should return a new object when loading a game', () => {
+    const store: MemoryStore = new MemoryStore();
+    saveGame(store, GAME);
+
+    const game: GameRecord | null = loadGame(store);
+
+    expect(game).not.toBe(GAME);
+    expect(game?.sanMoves).not.toBe(GAME.sanMoves);
+  });
+
+  it.each<[string, string]>([
+    ['the JSON is malformed', '{not json'],
+    ['the value is not an object', '[]'],
+    ['the version is not 1', entry(GAME, 2)],
+    ['the data is not an object', entry(null)],
+    ['playerColor is not w or b', entry({ ...GAME, playerColor: 'x' })],
+    ['playerColor has the wrong type', entry({ ...GAME, playerColor: 1 })],
+    ['levelId is below 1', entry({ ...GAME, levelId: 0 })],
+    ['levelId is above 8', entry({ ...GAME, levelId: 9 })],
+    ['levelId has the wrong type', entry({ ...GAME, levelId: '3' })],
+    ['sanMoves is not an array', entry({ ...GAME, sanMoves: 'e4 e5' })],
+    ['sanMoves holds a non-string', entry({ ...GAME, sanMoves: ['e4', 5] })],
+    ['the move list does not replay', entry({ ...GAME, sanMoves: ['e4', 'Qh7'] })],
+    ['resigned has the wrong type', entry({ ...GAME, resigned: 'no' })],
+    ['resigned is missing', entry({ playerColor: 'w', levelId: 1, sanMoves: [] })],
+  ])('should return null and remove the entry when %s', (_reason: string, raw: string) => {
+    const store: MemoryStore = new MemoryStore();
+    store.setItem(GAME_KEY, raw);
+
+    const game: GameRecord | null = loadGame(store);
+
+    expect(game).toBeNull();
+    expect(store.getItem(GAME_KEY)).toBeNull();
+  });
+
+  it('should return null when removing the invalid entry throws', () => {
+    const store: RemoveFailingStore = new RemoveFailingStore();
+    store.setItem(GAME_KEY, '{not json');
+
+    const game: GameRecord | null = loadGame(store);
+
+    expect(game).toBeNull();
+  });
+
+  it('should return null when reading the store throws', () => {
+    const game: GameRecord | null = loadGame(new FailingStore());
+
+    expect(game).toBeNull();
+  });
+
+  it('should remove the entry when the record is null', () => {
+    const store: MemoryStore = new MemoryStore();
+    saveGame(store, GAME);
+
+    const saved: boolean = saveGame(store, null);
+
+    expect(saved).toBe(true);
+    expect(store.getItem(GAME_KEY)).toBeNull();
+  });
+
+  it('should return false and not throw when removing the entry fails', () => {
+    const saved: boolean = saveGame(new RemoveFailingStore(), null);
+
+    expect(saved).toBe(false);
+  });
+
+  it('should return false and not throw when the store rejects a write', () => {
+    const saved: boolean = saveGame(new WriteFailingStore(), GAME);
+
+    expect(saved).toBe(false);
+  });
+});
