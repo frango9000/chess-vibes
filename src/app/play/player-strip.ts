@@ -1,17 +1,8 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  NO_ERRORS_SCHEMA,
-  computed,
-  input,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import type { InputSignal, Signal } from '@angular/core';
 import type { Color, PieceSymbol } from 'chess.js';
-
-interface CapturedPiece {
-  readonly name: string;
-  readonly cssClass: string;
-}
+import { PieceImage } from './piece-image';
+import type { PieceColor } from './piece-image';
 
 const PIECE_NAMES: Readonly<Record<PieceSymbol, string>> = {
   q: 'queen',
@@ -30,6 +21,7 @@ function byValue(first: PieceSymbol, second: PieceSymbol): number {
 
 @Component({
   selector: 'app-player-strip',
+  imports: [PieceImage],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -52,6 +44,7 @@ function byValue(first: PieceSymbol, second: PieceSymbol): number {
     }
 
     .captured {
+      --piece-image-size: 1.25rem;
       display: flex;
       flex: 0 1 auto;
       align-items: center;
@@ -59,24 +52,15 @@ function byValue(first: PieceSymbol, second: PieceSymbol): number {
       overflow: hidden;
     }
 
-    .piece {
-      position: static;
-      flex: none;
-      width: 1.25rem;
-      height: 1.25rem;
-      will-change: auto;
-    }
-
     .piece + .piece {
       margin-left: -0.25rem;
     }
   `,
-  schemas: [NO_ERRORS_SCHEMA],
   template: `
     <span class="label">{{ label() }}</span>
     <span class="captured cg-wrap" role="group" aria-label="Captured pieces">
-      @for (piece of pieces(); track $index) {
-        <piece class="piece" role="img" [class]="piece.cssClass" [attr.aria-label]="piece.name"></piece>
+      @for (name of pieces(); track $index) {
+        <piece [name]="name" [color]="pieceColor()" />
       }
     </span>
   `,
@@ -86,13 +70,11 @@ export class PlayerStrip {
   readonly captured: InputSignal<readonly PieceSymbol[]> = input<readonly PieceSymbol[]>([]);
   readonly capturedColor: InputSignal<Color> = input<Color>('b');
 
-  protected readonly pieces: Signal<readonly CapturedPiece[]> = computed(
-    (): readonly CapturedPiece[] => {
-      const color: string = this.capturedColor() === 'w' ? 'white' : 'black';
-      return [...this.captured()].sort(byValue).map((symbol: PieceSymbol): CapturedPiece => ({
-        name: PIECE_NAMES[symbol],
-        cssClass: `${PIECE_NAMES[symbol]} ${color}`,
-      }));
-    },
+  protected readonly pieces: Signal<readonly string[]> = computed((): readonly string[] =>
+    [...this.captured()].sort(byValue).map((symbol: PieceSymbol): string => PIECE_NAMES[symbol]),
+  );
+
+  protected readonly pieceColor: Signal<PieceColor> = computed((): PieceColor =>
+    this.capturedColor() === 'w' ? 'white' : 'black',
   );
 }
