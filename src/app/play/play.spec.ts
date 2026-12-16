@@ -426,6 +426,7 @@ describe('Play', () => {
       boardFlipped: false,
       lastLevelId: 5,
       lastColorChoice: 'b',
+      debugMode: false,
     });
     const startNewGame: Mock<(choice: Color | 'random', levelId: number) => void> = vi
       .spyOn(harness.store, 'startNewGame')
@@ -712,6 +713,7 @@ describe('Play', () => {
       boardFlipped: true,
       lastLevelId: 1,
       lastColorChoice: 'w',
+      debugMode: false,
     });
 
     expect(element(harness, 'board').parentElement?.classList).toContain('flipped');

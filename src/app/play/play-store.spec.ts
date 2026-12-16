@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import type { Mock } from 'vitest';
 import { EngineError, SearchCancelledError } from '../core/engine/uci-client';
 import type { SearchRequest, SearchResult } from '../core/engine/uci-client';
+import { editSquare } from '../core/game/edit';
 import { START_FEN, allMoves, fromUci, positionOf } from '../core/game/game';
 import type { GameRecord, MoveInput } from '../core/game/game';
 import { loadGame, loadSettings, saveGame, saveSettings } from '../core/storage/storage';
@@ -316,6 +317,122 @@ describe('PlayStore', () => {
     expect(loadGame(storage)).toBeNull();
   });
 
+  it('should ignore an edit when debug mode is off', () => {
+    const { store, storage }: Fixture = setup();
+    store.startNewGame('w', 1);
+
+    store.editSquare('e2', null);
+
+    expect(store.record()?.segments).toEqual([{ startFen: START_FEN, sanMoves: [] }]);
+    expect(loadGame(storage)?.segments).toHaveLength(1);
+  });
+
+  it('should keep searching when an edit changes nothing', () => {
+    const { store, gateway }: Fixture = setup();
+    store.updateSettings({ debugMode: true });
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.editSquare('e4', { color: 'w', type: 'p' });
+
+    expect(gateway.cancel).not.toHaveBeenCalled();
+    expect(store.thinking()).toBe(true);
+    expect(gateway.searches).toHaveLength(1);
+  });
+
+  it('should ignore an edit when there is no game', () => {
+    const { store }: Fixture = setup();
+    store.updateSettings({ debugMode: true });
+
+    store.editSquare('e2', null);
+
+    expect(store.record()).toBeNull();
+  });
+
+  it('should save the edit when debug mode is on', () => {
+    const { store, storage }: Fixture = setup();
+    store.updateSettings({ debugMode: true });
+    store.startNewGame('w', 1);
+
+    store.editSquare('e2', null);
+
+    expect(positionOf(store.record() as GameRecord).fen).toBe(
+      'rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1',
+    );
+    expect(loadGame(storage)).toEqual(store.record());
+  });
+
+  it("should discard the computer's late move when the board is edited while it thinks", async () => {
+    const { store, gateway }: Fixture = setup();
+    store.updateSettings({ debugMode: true });
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.editSquare('a7', null);
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS * 2);
+
+    expect(gateway.cancel).toHaveBeenCalled();
+    expect(store.record()?.segments.at(-1)?.sanMoves).toEqual([]);
+    expect(gateway.searches).toHaveLength(2);
+    expect(gateway.searches[1].request.fen).toBe(positionOf(store.record() as GameRecord).fen);
+    expect(store.thinking()).toBe(true);
+  });
+
+  it("should start the computer's turn when an edit leaves it to move", () => {
+    const { store, gateway }: Fixture = setup();
+    store.updateSettings({ debugMode: true });
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.editSquare('e8', null);
+
+    expect(store.position()?.outcome.kind).toBe('paused');
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(1);
+
+    store.editSquare('e8', { color: 'b', type: 'k' });
+
+    expect(store.position()?.outcome).toEqual({ kind: 'playing' });
+    expect(store.thinking()).toBe(true);
+    expect(gateway.searches).toHaveLength(2);
+  });
+
+  it('should continue the game when an edit undoes the end of a finished game', async () => {
+    const { store, gateway }: Fixture = setup();
+    store.updateSettings({ debugMode: true });
+    await playFoolsMate(store, gateway);
+
+    store.editSquare('h4', null);
+
+    expect(store.position()?.outcome).toEqual({ kind: 'playing' });
+    expect(store.thinking()).toBe(false);
+  });
+
+  it('should keep a paused game when restoring', () => {
+    const storage: MemoryStore = new MemoryStore();
+    const paused: GameRecord = editSquare(
+      {
+        playerColor: 'w',
+        levelId: 1,
+        segments: [{ startFen: START_FEN, sanMoves: ['e4'] }],
+        resigned: false,
+      },
+      'e8',
+      null,
+    );
+    saveGame(storage, paused);
+    const { store, gateway }: Fixture = setup([], storage);
+
+    store.restore();
+
+    expect(store.record()).toEqual(paused);
+    expect(store.position()?.outcome.kind).toBe('paused');
+    expect(loadGame(storage)).toEqual(paused);
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(0);
+  });
+
   it('should ignore a board move when the computer is thinking', () => {
     const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
@@ -619,6 +736,7 @@ describe('PlayStore', () => {
       boardFlipped: true,
       lastLevelId: 4,
       lastColorChoice: 'b',
+      debugMode: true,
     };
     saveSettings(storage, saved);
 

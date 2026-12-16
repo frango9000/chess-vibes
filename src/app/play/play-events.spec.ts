@@ -65,7 +65,7 @@ describe('gameEnded', () => {
     expect(gameEnded(snapshot(opening), snapshot(opening))).toBe(false);
   });
 
-  it('should be false when the board becomes paused', () => {
+  it('should not report a game end when an edit pauses the board', () => {
     const broken: GameRecord = editSquare(opening, 'e8', null);
 
     expect(gameEnded(snapshot(opening), snapshot(broken))).toBe(false);

@@ -112,6 +112,7 @@ const SETTINGS: Settings = {
   boardFlipped: true,
   lastLevelId: 5,
   lastColorChoice: 'random',
+  debugMode: true,
 };
 
 describe('settings storage', () => {
@@ -125,6 +126,7 @@ describe('settings storage', () => {
       boardFlipped: false,
       lastLevelId: 1,
       lastColorChoice: 'w',
+      debugMode: false,
     });
     expect(settings).toEqual(DEFAULT_SETTINGS);
   });
@@ -171,6 +173,7 @@ describe('settings storage', () => {
     ['lastLevelId is not an integer', entry({ ...SETTINGS, lastLevelId: 2.5 })],
     ['lastColorChoice is unknown', entry({ ...SETTINGS, lastColorChoice: 'x' })],
     ['a field is missing', entry({ soundOn: true, boardFlipped: false, lastLevelId: 1 })],
+    ['debugMode has the wrong type', entry({ ...SETTINGS, debugMode: 'on' })],
   ])('should return the defaults when %s', (_reason: string, raw: string) => {
     const store: MemoryStore = new MemoryStore();
     store.setItem(SETTINGS_KEY, raw);
@@ -178,6 +181,21 @@ describe('settings storage', () => {
     const settings: Settings = loadSettings(store);
 
     expect(settings).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('should load old settings with debug mode off when debugMode is missing', () => {
+    const store: MemoryStore = new MemoryStore();
+    const old: Omit<Settings, 'debugMode'> = {
+      soundOn: SETTINGS.soundOn,
+      boardFlipped: SETTINGS.boardFlipped,
+      lastLevelId: SETTINGS.lastLevelId,
+      lastColorChoice: SETTINGS.lastColorChoice,
+    };
+    store.setItem(SETTINGS_KEY, entry(old));
+
+    const settings: Settings = loadSettings(store);
+
+    expect(settings).toEqual({ ...SETTINGS, debugMode: false });
   });
 
   it('should return the defaults when reading the store throws', () => {

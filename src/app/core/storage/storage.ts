@@ -12,6 +12,7 @@ export interface Settings {
   readonly boardFlipped: boolean;
   readonly lastLevelId: number;
   readonly lastColorChoice: ColorChoice;
+  readonly debugMode: boolean;
 }
 
 export interface KeyValueStore {
@@ -25,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   boardFlipped: false,
   lastLevelId: 1,
   lastColorChoice: 'w',
+  debugMode: false,
 });
 
 export const SETTINGS_KEY: string = 'chess-vibes.settings';
@@ -101,15 +103,17 @@ function toSettings(data: unknown): Settings | null {
     return null;
   }
   const { soundOn, boardFlipped, lastLevelId, lastColorChoice } = data;
+  const debugMode: unknown = data['debugMode'] ?? DEFAULT_SETTINGS.debugMode;
   if (
     typeof soundOn !== 'boolean' ||
     typeof boardFlipped !== 'boolean' ||
     !isKnownLevelId(lastLevelId) ||
-    !isColorChoice(lastColorChoice)
+    !isColorChoice(lastColorChoice) ||
+    typeof debugMode !== 'boolean'
   ) {
     return null;
   }
-  return { soundOn, boardFlipped, lastLevelId, lastColorChoice };
+  return { soundOn, boardFlipped, lastLevelId, lastColorChoice, debugMode };
 }
 
 function replays(record: GameRecord): boolean {

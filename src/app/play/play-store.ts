@@ -1,12 +1,15 @@
 import { Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
 import type { Signal, WritableSignal } from '@angular/core';
-import type { Color } from 'chess.js';
+import type { Color, Square } from 'chess.js';
 import { chooseMove } from '../core/difficulty/choose-move';
 import { levelById } from '../core/difficulty/levels';
 import type { Level } from '../core/difficulty/levels';
 import { SearchCancelledError } from '../core/engine/uci-client';
+import { editSquare } from '../core/game/edit';
+import type { EditPiece } from '../core/game/edit';
 import {
   IllegalMoveError,
+  isFinished,
   newGame,
   playMove,
   positionOf,
@@ -148,6 +151,20 @@ export class PlayStore {
     this.commit(earlier);
   }
 
+  editSquare(square: Square, piece: EditPiece): void {
+    const record: GameRecord | null = this.recordState();
+    if (record === null || !this.settingsState().debugMode) {
+      return;
+    }
+    const edited: GameRecord = editSquare(record, square, piece);
+    if (edited === record) {
+      return;
+    }
+    this.invalidateTurn();
+    this.commit(edited);
+    this.startComputerTurn();
+  }
+
   resign(): void {
     const position: Position | null = this.position();
     const record: GameRecord | null = this.recordState();
@@ -172,7 +189,7 @@ export class PlayStore {
 
   private loadUnfinishedGame(): GameRecord | null {
     const stored: GameRecord | null = loadGame(this.storage);
-    if (stored === null || positionOf(stored).outcome.kind === 'playing') {
+    if (stored === null || !isFinished(positionOf(stored).outcome)) {
       return stored;
     }
     saveGame(this.storage, null);
