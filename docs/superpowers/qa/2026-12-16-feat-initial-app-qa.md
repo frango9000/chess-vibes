@@ -35,19 +35,20 @@
 ### Fixed
 
 - #8 — engine failed after an edit; root cause (traced): the edit gave White 17 pieces (8 pawns + 3 knights), which Stockfish 19 rejects ("Unsupported position. Too many pieces for WHITE"), crashing the worker; timing was irrelevant. Now pauses with `too-many-pawns` / `too-many-promoted` — 0fd36a2
+- `src/app/core/storage/storage.spec.ts` — no test loaded a saved last segment breaking the new rules → test loads it and expects `too-many-promoted` — 902aa7e
+- `src/app/core/game/problems.ts` — promotion formula unverified for bishop edge cases → probed against the bundled engine: 7 pawns + 3 bishops (mixed or all light) accepted, 8 pawns + 3 bishops rejected, 9 queens / 1 pawn + 7 queens / 9 rooks accepted; formula matches, no change — verified for 0fd36a2
 
 ### Still deferred
 
 - keep-as-test #9 — `e2e/debug-mode.spec.ts` — an edit that checkmates opens the game-over dialog → owner chose to keep deferred (first attempt's edit sequence was wrong: 33 pieces, no mate; corrected: empty f2 and g2, white pawns f3 and g4, empty d8, black queen h4)
-- `src/app/core/storage/storage.ts:153` — a game saved before 0fd36a2 whose earlier segment breaks the new rules now loads as no game instead of paused → review returned, awaiting decision
-- `src/app/core/storage/storage.spec.ts` — no test loads a saved last segment breaking the new rules and expects it paused with `too-many-promoted` → review returned, awaiting decision
-- `src/app/core/game/problems.ts` — the promotion formula is checked against Stockfish only for queens/knights and 9-pawn cases, not bishop edge cases → review declined to judge, awaiting decision
+- `src/app/core/storage/storage.ts:153` — a game saved before 0fd36a2 whose earlier segment breaks the new rules now loads as no game instead of paused → deferred: only unreleased-branch saves, and such a game could never continue
 
 ## Rulings
 
 - Four existing fixtures adjusted to the new rules (back-rank FENs lose a pawn; play-events check test removes the d8 queen first; 33-piece tests also expect `too-many-promoted` before `too-many-pieces`) — cost if wrong: fixtures re-adjusted
 - New play-store test removes the d1 queen to stay at 32 pieces — cost if wrong: the exact 33-piece QA board is covered only by the updated 33-piece test
 - `MAX_PAWNS = 8` exported from problems.ts and one per-colour ordering test added — cost if wrong: one extra export and test
+- The paused-save storage test saves via the spec's `entry()` helper and checks `positionProblems` on the last segment — cost if wrong: test moved or renamed
 
 ## Evidence files
 
