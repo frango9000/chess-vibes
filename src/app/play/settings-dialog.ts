@@ -89,6 +89,15 @@ const CREDITS: readonly Credit[] = [
           />
           Flip board
         </label>
+        <label class="toggle">
+          <input
+            type="checkbox"
+            data-testid="debug-toggle"
+            [checked]="settings().debugMode"
+            (change)="onDebugChange($event)"
+          />
+          Debug mode
+        </label>
       </div>
 
       <section class="dialog__field" data-testid="credits" aria-labelledby="credits-title">
@@ -156,6 +165,10 @@ export class SettingsDialog {
 
   protected onFlipChange(event: Event): void {
     this.store.updateSettings({ boardFlipped: (event.target as HTMLInputElement).checked });
+  }
+
+  protected onDebugChange(event: Event): void {
+    this.store.updateSettings({ debugMode: (event.target as HTMLInputElement).checked });
   }
 
   protected close(): void {

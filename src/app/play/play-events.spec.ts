@@ -57,6 +57,21 @@ describe('soundForChange', () => {
   });
 });
 
+describe('soundForChange after an edit', () => {
+  it('should return no sound when an edit gives check', () => {
+    const checking: GameRecord = editSquare(opening, 'e2', { color: 'b', type: 'r' });
+
+    expect(positionOf(checking).inCheck).toBe(true);
+    expect(soundForChange(snapshot(opening), snapshot(checking))).toBeNull();
+  });
+
+  it('should return no sound when an edit pauses the board', () => {
+    const broken: GameRecord = editSquare(opening, 'e8', null);
+
+    expect(soundForChange(snapshot(opening), snapshot(broken))).toBeNull();
+  });
+});
+
 describe('gameEnded', () => {
   it('should be true only when the outcome stops being playing', () => {
     expect(gameEnded(snapshot(opening), snapshot(resign(opening)))).toBe(true);

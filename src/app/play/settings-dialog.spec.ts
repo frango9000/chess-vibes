@@ -89,6 +89,16 @@ describe('SettingsDialog', () => {
     expect(harness.update).toHaveBeenCalledWith({ boardFlipped: true });
   });
 
+  it('should save debug mode when the toggle changes', () => {
+    const harness: Harness = render();
+    const toggle: HTMLInputElement = element<HTMLInputElement>(harness.fixture, 'debug-toggle');
+    expect(toggle.checked).toBe(false);
+
+    toggle.click();
+
+    expect(harness.update).toHaveBeenCalledWith({ debugMode: true });
+  });
+
   it('should open when asked and close when the close button is clicked', () => {
     const harness: Harness = render();
 

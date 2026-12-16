@@ -3,19 +3,21 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import type { DebugElement } from '@angular/core';
 import type { Api } from '@lichess-org/chessground/api';
-import type { Color } from 'chess.js';
+import type { Color, Square } from 'chess.js';
 import type { Mock } from 'vitest';
 import { Board, CHESSGROUND } from '../board/board';
 import type { BoardView } from '../board/board-config';
 import { EngineError } from '../core/engine/uci-client';
 import type { SearchResult } from '../core/engine/uci-client';
+import { editSquare } from '../core/game/edit';
+import type { EditPiece } from '../core/game/edit';
 import { START_FEN, allMoves, fromUci, newGame } from '../core/game/game';
 import type { GameRecord, MoveInput } from '../core/game/game';
-import { saveGame, saveSettings } from '../core/storage/storage';
+import { DEFAULT_SETTINGS, saveGame, saveSettings } from '../core/storage/storage';
 import type { KeyValueStore, Settings } from '../core/storage/storage';
 import { ENGINE_GATEWAY } from '../engine/engine-gateway';
 import type { EngineGateway } from '../engine/engine-gateway';
-import { Play } from './play';
+import { Play, problemText } from './play';
 import { KEY_VALUE_STORE, MIN_REPLY_DELAY_MS, PlayStore, RANDOM } from './play-store';
 import { SoundPlayer } from './sound';
 import type { SoundKind } from './sound';
@@ -75,6 +77,12 @@ function recordOf(
   levelId: number = 3,
 ): GameRecord {
   return { ...newGame(playerColor, levelId), segments: [{ startFen: START_FEN, sanMoves }] };
+}
+
+const DEBUG_SETTINGS: Settings = { ...DEFAULT_SETTINGS, debugMode: true };
+
+function pausedRecord(): GameRecord {
+  return editSquare(recordOf('w', ['e4', 'e5']), 'e8', null);
 }
 
 function setup(
@@ -735,5 +743,180 @@ describe('Play', () => {
     expect(piece.tagName.toLowerCase()).toBe('piece');
     expect(Array.from(piece.classList)).toEqual(expect.arrayContaining(['pawn', 'black']));
     expect(piece.textContent?.trim()).toBe('');
+  });
+
+  it('should show the debug tag only when debug mode is on', () => {
+    const off: Harness = setup(recordOf('w', ['e4', 'e5']));
+    const offTag: HTMLElement | null = element(off, 'debug-tag');
+    TestBed.resetTestingModule();
+    const on: Harness = setup(recordOf('w', ['e4', 'e5']), new SilentGateway(), DEBUG_SETTINGS);
+
+    expect(offTag).toBeNull();
+    expect(textOf(on, 'debug-tag')).toBe('DEBUG');
+  });
+
+  it('should enable editing on the board only when debug mode is on', () => {
+    const off: Harness = setup(recordOf('w', ['e4', 'e5']));
+    const offDebug: boolean = (
+      off.fixture.debugElement.query(By.directive(Board)).componentInstance as Board
+    ).debug();
+    TestBed.resetTestingModule();
+    const on: Harness = setup(recordOf('w', ['e4', 'e5']), new SilentGateway(), DEBUG_SETTINGS);
+
+    expect(offDebug).toBe(false);
+    expect(
+      (on.fixture.debugElement.query(By.directive(Board)).componentInstance as Board).debug(),
+    ).toBe(true);
+  });
+
+  it('should list every problem in the paused banner when the board is paused', () => {
+    const harness: Harness = setup(
+      editSquare(pausedRecord(), 'a2', { color: 'w', type: 'k' }),
+      new SilentGateway(),
+      DEBUG_SETTINGS,
+    );
+
+    const items: string[] = Array.from(
+      element(harness, 'paused-banner').querySelectorAll('li'),
+    ).map((item: Element): string => (item.textContent ?? '').trim());
+
+    expect(textOf(harness, 'paused-banner')).toContain('Board paused');
+    expect(items).toEqual(['White has more than one king', 'Black has no king']);
+  });
+
+  it('should word each kind of problem in plain words when the board is paused', () => {
+    expect(problemText({ kind: 'missing-king', color: 'b' })).toBe('Black has no king');
+    expect(problemText({ kind: 'extra-kings', color: 'w' })).toBe('White has more than one king');
+    expect(problemText({ kind: 'pawn-on-back-rank', color: 'b' })).toBe(
+      'Black has a pawn on the back rank',
+    );
+    expect(problemText({ kind: 'opponent-in-check', color: 'b' })).toBe(
+      "Black is in check but it is White's turn",
+    );
+    expect(problemText({ kind: 'opponent-in-check', color: 'w' })).toBe(
+      "White is in check but it is Black's turn",
+    );
+  });
+
+  it('should show no banner when the board is playable', () => {
+    const harness: Harness = setup(
+      recordOf('w', ['e4', 'e5']),
+      new SilentGateway(),
+      DEBUG_SETTINGS,
+    );
+
+    expect(element(harness, 'paused-banner')).toBeNull();
+  });
+
+  it('should add the settings hint to the banner when debug mode is off', () => {
+    const harness: Harness = setup(pausedRecord());
+
+    expect(textOf(harness, 'paused-banner')).toContain(
+      'Turn on debug mode in Settings to fix the board, or start a new game',
+    );
+  });
+
+  it('should leave the settings hint out of the banner when debug mode is on', () => {
+    const harness: Harness = setup(pausedRecord(), new SilentGateway(), DEBUG_SETTINGS);
+
+    expect(textOf(harness, 'paused-banner')).not.toContain('Turn on debug mode');
+  });
+
+  it('should pass board edits to the store', () => {
+    const harness: Harness = setup(
+      recordOf('w', ['e4', 'e5']),
+      new SilentGateway(),
+      DEBUG_SETTINGS,
+    );
+    const edit: Mock<(square: Square, piece: EditPiece) => void> = vi
+      .spyOn(harness.store, 'editSquare')
+      .mockImplementation((): void => undefined);
+
+    harness.fixture.debugElement
+      .query(By.directive(Board))
+      .triggerEventHandler('edited', { square: 'e8', piece: null });
+
+    expect(edit).toHaveBeenCalledWith('e8', null);
+  });
+
+  it('should show board paused on the player strip and lock the board when the board is paused', () => {
+    const harness: Harness = setup(pausedRecord());
+
+    expect(textOf(harness, 'player-strip')).toContain('You · board paused');
+    expect(boardView(harness).paused).toBe(true);
+    expect(boardView(harness).movableColor).toBeNull();
+  });
+
+  it('should show your move again and drop the banner when an edit fixes the board', () => {
+    const harness: Harness = setup(pausedRecord(), new SilentGateway(), DEBUG_SETTINGS);
+
+    harness.store.editSquare('e8', { color: 'b', type: 'k' });
+    harness.fixture.detectChanges();
+
+    expect(element(harness, 'paused-banner')).toBeNull();
+    expect(textOf(harness, 'player-strip')).toContain('You · your move');
+  });
+
+  it('should not open the game over dialog when an edit pauses the board', () => {
+    const harness: Harness = setup(
+      recordOf('w', ['e4', 'e5']),
+      new SilentGateway(),
+      DEBUG_SETTINGS,
+    );
+
+    harness.store.editSquare('e8', null);
+    harness.fixture.detectChanges();
+
+    expect(dialog(harness, 'game-over-dialog').open).toBe(false);
+    expect(element(harness, 'paused-banner')).not.toBeNull();
+  });
+
+  it('should disable resign when the board is paused', () => {
+    const harness: Harness = setup(pausedRecord());
+
+    expect((element(harness, 'resign') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('should ask before leaving the game when new game is clicked on a paused board', () => {
+    const harness: Harness = setup(pausedRecord());
+
+    click(harness, 'new-game');
+
+    expect(dialog(harness, 'confirm-dialog').open).toBe(true);
+    expect(dialog(harness, 'new-game-dialog').open).toBe(false);
+  });
+
+  it('should not open the new game dialog by itself when a paused game was stored', () => {
+    const harness: Harness = setup(pausedRecord());
+
+    expect(dialog(harness, 'new-game-dialog').open).toBe(false);
+  });
+
+  it('should play no sound when an edit changes the board', () => {
+    const harness: Harness = setup(
+      recordOf('w', ['e4', 'e5']),
+      new SilentGateway(),
+      DEBUG_SETTINGS,
+    );
+
+    harness.store.editSquare('e2', { color: 'b', type: 'r' });
+    harness.fixture.detectChanges();
+    harness.store.editSquare('e8', null);
+    harness.fixture.detectChanges();
+
+    expect(harness.play).not.toHaveBeenCalled();
+  });
+
+  it('should list a position edited line in the move list when the board was edited', () => {
+    const harness: Harness = setup(
+      recordOf('w', ['e4', 'e5']),
+      new SilentGateway(),
+      DEBUG_SETTINGS,
+    );
+
+    harness.store.editSquare('a7', null);
+    harness.fixture.detectChanges();
+
+    expect(textOf(harness, 'move-edit')).toBe('position edited');
   });
 });

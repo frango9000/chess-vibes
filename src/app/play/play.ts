@@ -11,11 +11,12 @@ import {
 import type { Signal } from '@angular/core';
 import type { Color, PieceSymbol } from 'chess.js';
 import { Board } from '../board/board';
-import type { BoardView } from '../board/board-config';
+import type { BoardView, SquareEdit } from '../board/board-config';
 import { LEVELS } from '../core/difficulty/levels';
 import type { Level } from '../core/difficulty/levels';
-import { allMoves, takeBack } from '../core/game/game';
-import type { GameRecord, MoveInput, Outcome, Position } from '../core/game/game';
+import { START_FEN, isFinished, takeBack } from '../core/game/game';
+import type { GameRecord, MoveInput, Outcome, Position, Segment } from '../core/game/game';
+import type { PositionProblem } from '../core/game/problems';
 import { ConfirmDialog } from './confirm-dialog';
 import { Controls } from './controls';
 import { GameOverDialog } from './game-over-dialog';
@@ -30,13 +31,31 @@ import { SettingsDialog } from './settings-dialog';
 import { SoundPlayer } from './sound';
 import type { SoundKind } from './sound';
 
-const START_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const NO_MOVES: readonly string[] = [];
+const NO_SEGMENTS: readonly Segment[] = [];
+const NO_PROBLEMS: readonly string[] = [];
 const NO_PIECES: readonly PieceSymbol[] = [];
 const PLAYING: Outcome = { kind: 'playing' };
 
 function opposite(color: Color): Color {
   return color === 'w' ? 'b' : 'w';
+}
+
+function colorName(color: Color): string {
+  return color === 'w' ? 'White' : 'Black';
+}
+
+export function problemText(problem: PositionProblem): string {
+  const name: string = colorName(problem.color);
+  switch (problem.kind) {
+    case 'missing-king':
+      return `${name} has no king`;
+    case 'extra-kings':
+      return `${name} has more than one king`;
+    case 'pawn-on-back-rank':
+      return `${name} has a pawn on the back rank`;
+    case 'opponent-in-check':
+      return `${name} is in check but it is ${colorName(opposite(problem.color))}'s turn`;
+  }
 }
 
 @Component({
@@ -98,14 +117,23 @@ export class Play {
     };
   });
 
-  protected readonly moves: Signal<readonly string[]> = computed((): readonly string[] => {
-    const record: GameRecord | null = this.store.record();
-    return record === null ? NO_MOVES : allMoves(record);
-  });
+  protected readonly segments: Signal<readonly Segment[]> = computed(
+    (): readonly Segment[] => this.store.record()?.segments ?? NO_SEGMENTS,
+  );
 
   protected readonly playing: Signal<boolean> = computed(
     (): boolean => this.store.position()?.outcome.kind === 'playing',
   );
+
+  protected readonly unfinished: Signal<boolean> = computed((): boolean => {
+    const position: Position | null = this.store.position();
+    return position !== null && !isFinished(position.outcome);
+  });
+
+  protected readonly problems: Signal<readonly string[]> = computed((): readonly string[] => {
+    const outcome: Outcome = this.outcome();
+    return outcome.kind === 'paused' ? outcome.problems.map(problemText) : NO_PROBLEMS;
+  });
 
   protected readonly canTakeBack: Signal<boolean> = computed((): boolean => {
     const record: GameRecord | null = this.store.record();
@@ -135,7 +163,10 @@ export class Play {
     if (record === null || position === null) {
       return 'You';
     }
-    if (position.outcome.kind !== 'playing') {
+    if (position.outcome.kind === 'paused') {
+      return 'You · board paused';
+    }
+    if (isFinished(position.outcome)) {
       return 'You · game over';
     }
     return position.turn === record.playerColor ? 'You · your move' : 'You · waiting';
@@ -176,8 +207,12 @@ export class Play {
     this.confirm('Resign this game?', (): void => this.store.resign());
   }
 
+  protected onEdit(edit: SquareEdit): void {
+    this.store.editSquare(edit.square, edit.piece);
+  }
+
   protected onNewGame(): void {
-    if (this.playing()) {
+    if (this.unfinished()) {
       this.confirm('Start a new game? The current game will be lost.', (): void =>
         this.openNewGameDialog(),
       );

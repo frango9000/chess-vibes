@@ -8,13 +8,24 @@
 
   <section class="board-cell" aria-label="Game board">
     <div class="board-stack" [class.flipped]="flipped()">
-      <app-player-strip
-        data-testid="opponent-strip"
-        [label]="opponentLabel()"
-        [captured]="opponentCaptured()"
-        [capturedColor]="playerColor()"
+      <div class="opponent-row">
+        <app-player-strip
+          data-testid="opponent-strip"
+          [label]="opponentLabel()"
+          [captured]="opponentCaptured()"
+          [capturedColor]="playerColor()"
+        />
+        @if (store.settings().debugMode) {
+          <span class="debug-tag" data-testid="debug-tag">DEBUG</span>
+        }
+      </div>
+      <app-board
+        data-testid="board"
+        [view]="view()"
+        [debug]="store.settings().debugMode"
+        (moved)="onMove($event)"
+        (edited)="onEdit($event)"
       />
-      <app-board data-testid="board" [view]="view()" (moved)="onMove($event)" />
       <app-player-strip
         data-testid="player-strip"
         [label]="playerLabel()"
@@ -24,9 +35,24 @@
     </div>
   </section>
 
-  <app-move-list class="moves" data-testid="move-list" [moves]="moves()" />
+  <app-move-list class="moves" data-testid="move-list" [segments]="segments()" />
 
   <div class="actions">
+    @if (problems().length > 0) {
+      <section class="banner" role="status" data-testid="paused-banner">
+        <h2 class="banner__title">Board paused</h2>
+        <ul class="banner__problems">
+          @for (problem of problems(); track problem) {
+            <li>{{ problem }}</li>
+          }
+        </ul>
+        @if (!store.settings().debugMode) {
+          <p class="banner__hint">
+            Turn on debug mode in Settings to fix the board, or start a new game
+          </p>
+        }
+      </section>
+    }
     @if (store.engineError()) {
       <p class="notice" role="alert" data-testid="engine-error">
         The chess engine did not respond.
