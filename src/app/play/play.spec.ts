@@ -814,6 +814,26 @@ describe('Play', () => {
     expect(element(harness, 'paused-banner')).toBeNull();
   });
 
+  it('should keep an empty live region while playable and fill it with the problems when the board pauses', () => {
+    const harness: Harness = setup(
+      recordOf('w', ['e4', 'e5']),
+      new SilentGateway(),
+      DEBUG_SETTINGS,
+    );
+    const region: HTMLElement = element(harness, 'paused-status');
+    const roleWhilePlayable: string | null = region.getAttribute('role');
+    const textWhilePlayable: string = (region.textContent ?? '').trim();
+
+    harness.store.editSquare('e8', null);
+    harness.fixture.detectChanges();
+
+    expect(roleWhilePlayable).toBe('status');
+    expect(textWhilePlayable).toBe('');
+    expect(element(harness, 'paused-status')).toBe(region);
+    expect(region.querySelector('[data-testid="paused-banner"]')).not.toBeNull();
+    expect(region.textContent).toContain('Black has no king');
+  });
+
   it('should add the settings hint to the banner when debug mode is off', () => {
     const harness: Harness = setup(pausedRecord());
 

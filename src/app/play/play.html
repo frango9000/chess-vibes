@@ -38,21 +38,28 @@
   <app-move-list class="moves" data-testid="move-list" [segments]="segments()" />
 
   <div class="actions">
-    @if (problems().length > 0) {
-      <section class="banner" role="status" data-testid="paused-banner">
-        <h2 class="banner__title">Board paused</h2>
-        <ul class="banner__problems">
-          @for (problem of problems(); track problem) {
-            <li>{{ problem }}</li>
+    <div
+      class="paused-status"
+      role="status"
+      data-testid="paused-status"
+      [class.paused-status--idle]="problems().length === 0"
+    >
+      @if (problems().length > 0) {
+        <section class="banner" data-testid="paused-banner">
+          <h2 class="banner__title">Board paused</h2>
+          <ul class="banner__problems">
+            @for (problem of problems(); track problem) {
+              <li>{{ problem }}</li>
+            }
+          </ul>
+          @if (!store.settings().debugMode) {
+            <p class="banner__hint">
+              Turn on debug mode in Settings to fix the board, or start a new game
+            </p>
           }
-        </ul>
-        @if (!store.settings().debugMode) {
-          <p class="banner__hint">
-            Turn on debug mode in Settings to fix the board, or start a new game
-          </p>
-        }
-      </section>
-    }
+        </section>
+      }
+    </div>
     @if (store.engineError()) {
       <p class="notice" role="alert" data-testid="engine-error">
         The chess engine did not respond.
