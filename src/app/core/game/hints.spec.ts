@@ -88,7 +88,7 @@ describe('riskyDestinations with special captures', () => {
 
     const risky: ReadonlyMap<Square, readonly Square[]> = riskyDestinations(fen, legalMoves, 'b2');
 
-    expect(risky.has('d4')).toBe(false);
+    expect(risky).toEqual(new Map<Square, readonly Square[]>());
   });
 
   it('should list the pawn that could capture en passant when a pawn advances two squares', () => {
@@ -100,6 +100,30 @@ describe('riskyDestinations with special captures', () => {
     const risky: ReadonlyMap<Square, readonly Square[]> = riskyDestinations(fen, legalMoves, 'e2');
 
     expect(risky.get('e4')).toEqual(['d4']);
+  });
+});
+
+describe('riskyDestinations with king and mismatched input', () => {
+  it('should not count the king as an attacker when the capture would be into check', () => {
+    const fen: string = '4k3/8/1N6/8/8/8/8/3RK3 w - - 0 1';
+    const legalMoves: readonly MoveInput[] = new Chess(fen)
+      .moves({ verbose: true })
+      .map((move: Move): MoveInput => ({ from: move.from, to: move.to }));
+
+    const risky: ReadonlyMap<Square, readonly Square[]> = riskyDestinations(fen, legalMoves, 'd1');
+
+    expect(risky.has('d7')).toBe(false);
+    expect(risky.get('d8')).toEqual(['e8']);
+  });
+
+  it('should treat a move the position rejects as safe when legal moves come from another position', () => {
+    const otherPosition: Position = positionAfter('e4', 'd5');
+
+    const compute = (): ReadonlyMap<Square, readonly Square[]> =>
+      riskyDestinations(START_FEN, otherPosition.legalMoves, 'f1');
+
+    expect(compute).not.toThrow();
+    expect(compute().size).toBe(0);
   });
 });
 

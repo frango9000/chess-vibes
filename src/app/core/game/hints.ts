@@ -1,10 +1,12 @@
 import { Chess } from 'chess.js';
-import type { Color, Move, Square } from 'chess.js';
+import type { Color, Move, Piece, Square } from 'chess.js';
 import type { MoveInput } from './game';
 
 const NO_EN_PASSANT: string = '-';
 const FEN_TURN_FIELD: number = 1;
 const FEN_EN_PASSANT_FIELD: number = 3;
+const FIRST_FILE: number = 'a'.charCodeAt(0);
+const LAST_FILE: number = 'h'.charCodeAt(0);
 
 function opposite(color: Color): Color {
   return color === 'w' ? 'b' : 'w';
@@ -27,17 +29,51 @@ function distinctDestinations(from: Square, legalMoves: readonly MoveInput[]): M
   return [...byDestination.values()];
 }
 
+function canCaptureOn(
+  chess: Chess,
+  from: Square,
+  destination: Square,
+  enPassant: boolean,
+): boolean {
+  return chess
+    .moves({ square: from, verbose: true })
+    .some(
+      (reply: Move): boolean =>
+        reply.to === destination || (enPassant && reply.flags.includes('e')),
+    );
+}
+
+function adjacentSquares(square: Square): Square[] {
+  const file: number = square.charCodeAt(0);
+  return [file - 1, file + 1]
+    .filter((code: number): boolean => code >= FIRST_FILE && code <= LAST_FILE)
+    .map((code: number): Square => `${String.fromCharCode(code)}${square[1]}` as Square);
+}
+
+function candidateAttackers(chess: Chess, destination: Square, advancedTwo: boolean): Square[] {
+  const defender: Color = chess.turn();
+  const attackers: Square[] = chess.attackers(destination, defender);
+  const neighbours: Square[] = advancedTwo
+    ? adjacentSquares(destination).filter((square: Square): boolean => {
+        const piece: Piece | undefined = chess.get(square);
+        return piece?.type === 'p' && piece.color === defender;
+      })
+    : [];
+  return sortedUnique([...attackers, ...neighbours]);
+}
+
 function capturingSquares(fen: string, move: MoveInput): Square[] {
   const chess: Chess = new Chess(fen);
-  const played: Move = chess.move({ from: move.from, to: move.to, promotion: move.promotion });
+  let played: Move;
+  try {
+    played = chess.move({ from: move.from, to: move.to, promotion: move.promotion });
+  } catch {
+    return [];
+  }
   const advancedTwo: boolean = played.flags.includes('b');
-  const captures: Square[] = chess
-    .moves({ verbose: true })
-    .filter(
-      (reply: Move): boolean => reply.to === move.to || (advancedTwo && reply.flags.includes('e')),
-    )
-    .map((reply: Move): Square => reply.from);
-  return sortedUnique(captures);
+  return candidateAttackers(chess, move.to, advancedTwo).filter((candidate: Square): boolean =>
+    canCaptureOn(chess, candidate, move.to, advancedTwo),
+  );
 }
 
 export function riskyDestinations(
@@ -66,24 +102,17 @@ function withTurn(fen: string, color: Color): string {
 }
 
 function isInCheck(chess: Chess, color: Color): boolean {
-  const king: Square | undefined = chess
-    .board()
-    .flat()
-    .find((cell) => cell !== null && cell.type === 'k' && cell.color === color)?.square;
+  const king: Square | undefined = chess.findPiece({ type: 'k', color })[0];
   return king !== undefined && chess.isAttacked(king, opposite(color));
 }
 
 function loadSwitched(fen: string, color: Color): Chess | null {
-  try {
-    const chess: Chess = new Chess(withTurn(fen, color));
-    return isInCheck(chess, opposite(color)) ? null : chess;
-  } catch {
-    return null;
-  }
+  const chess: Chess = new Chess(withTurn(fen, color));
+  return isInCheck(chess, opposite(color)) ? null : chess;
 }
 
 export function previewMoves(fen: string, square: Square): readonly Square[] {
-  const piece: { readonly color: Color } | undefined = new Chess(fen).get(square);
+  const piece: Piece | undefined = new Chess(fen).get(square);
   if (piece === undefined) {
     return [];
   }
