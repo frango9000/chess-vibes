@@ -767,6 +767,29 @@ describe('Board', () => {
       expect(harness.edits).toEqual([]);
     });
 
+    it('should close the edit menu when the position changes', () => {
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      contextMenu(harness, 'e4');
+
+      harness.fixture.componentRef.setInput('view', viewOf(recordOf(['e4'])));
+      harness.fixture.detectChanges();
+
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+    });
+
+    it('should keep the edit menu open when the view changes but the position does not', () => {
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      contextMenu(harness, 'e4');
+
+      harness.fixture.componentRef.setInput('view', {
+        ...viewOf(recordOf([])),
+        movableColor: null,
+      });
+      harness.fixture.detectChanges();
+
+      expect(editMenus(harness.fixture)).toHaveLength(1);
+    });
+
     it('should close the menu when debug mode is switched off', () => {
       const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
       contextMenu(harness, 'e4');

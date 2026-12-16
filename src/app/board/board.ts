@@ -169,6 +169,7 @@ export class Board {
   private press: Press | null = null;
   private pressTimer: ReturnType<typeof setTimeout> | null = null;
   private heldMove: UserMove | null = null;
+  private shownFen: string | null = null;
 
   constructor() {
     afterNextRender((): void => {
@@ -176,6 +177,10 @@ export class Board {
     });
     effect((): void => {
       const view: BoardView = this.view();
+      if (view.fen !== this.shownFen) {
+        this.shownFen = view.fen;
+        this.menuSquare.set(null);
+      }
       this.pending.set(null);
       this.resetHints();
       this.api?.set({ ...this.configFor(view), selected: undefined });
