@@ -1,0 +1,550 @@
+import { TestBed } from '@angular/core/testing';
+import type { Mock } from 'vitest';
+import { EngineError, SearchCancelledError } from '../core/engine/uci-client';
+import type { SearchRequest, SearchResult } from '../core/engine/uci-client';
+import { fromUci, positionOf } from '../core/game/game';
+import type { GameRecord, MoveInput } from '../core/game/game';
+import { loadGame, loadSettings, saveGame, saveSettings } from '../core/storage/storage';
+import type { KeyValueStore, Settings } from '../core/storage/storage';
+import { ENGINE_GATEWAY } from '../engine/engine-gateway';
+import type { EngineGateway } from '../engine/engine-gateway';
+import { KEY_VALUE_STORE, MIN_REPLY_DELAY_MS, PlayStore, RANDOM } from './play-store';
+
+class MemoryStore implements KeyValueStore {
+  readonly items: Map<string, string> = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.items.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.items.set(key, value);
+  }
+
+  removeItem(key: string): void {
+    this.items.delete(key);
+  }
+}
+
+class FullStore extends MemoryStore {
+  override setItem(): void {
+    throw new Error('quota exceeded');
+  }
+}
+
+interface PendingSearch {
+  readonly request: SearchRequest;
+  readonly resolve: (result: SearchResult) => void;
+  readonly reject: (error: Error) => void;
+}
+
+class FakeGateway implements EngineGateway {
+  readonly searches: PendingSearch[] = [];
+  readonly cancel: Mock<() => void> = vi.fn<() => void>();
+
+  search(request: SearchRequest): Promise<SearchResult> {
+    return new Promise<SearchResult>(
+      (resolve: (result: SearchResult) => void, reject: (error: Error) => void): void => {
+        this.searches.push({ request, resolve, reject });
+      },
+    );
+  }
+
+  answer(index: number, uci: string): void {
+    this.searches[index].resolve({ bestMove: uci, candidates: [uci] });
+  }
+
+  fail(index: number, error: Error): void {
+    this.searches[index].reject(error);
+  }
+}
+
+const FOOLS_MATE_BEFORE_MATE: readonly string[] = ['f3', 'e5', 'g4'];
+const START_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const E2E4: MoveInput = fromUci('e2e4');
+const SECOND_BEST_ROLL: number = 0.99;
+
+interface Fixture {
+  readonly store: PlayStore;
+  readonly gateway: FakeGateway;
+  readonly storage: MemoryStore;
+}
+
+function setup(rolls: readonly number[] = [], storage: MemoryStore = new MemoryStore()): Fixture {
+  const gateway: FakeGateway = new FakeGateway();
+  const queue: number[] = [...rolls];
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: ENGINE_GATEWAY, useValue: gateway },
+      { provide: KEY_VALUE_STORE, useValue: storage },
+      { provide: RANDOM, useValue: (): number => queue.shift() ?? SECOND_BEST_ROLL },
+    ],
+  });
+  return { store: TestBed.inject(PlayStore), gateway, storage };
+}
+
+function seedGame(storage: MemoryStore, record: GameRecord): void {
+  saveGame(storage, record);
+}
+
+function sanMoves(store: PlayStore): readonly string[] | undefined {
+  return store.record()?.sanMoves;
+}
+
+describe('PlayStore', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should have no game when storage is empty', () => {
+    const { store, gateway } = setup();
+
+    store.restore();
+
+    expect(store.record()).toBeNull();
+    expect(store.position()).toBeNull();
+    expect(store.level()).toBeNull();
+    expect(store.thinking()).toBe(false);
+    expect(store.engineError()).toBe(false);
+    expect(gateway.searches).toHaveLength(0);
+  });
+
+  it('should save the game when the player moves', () => {
+    const { store, storage } = setup();
+    store.startNewGame('w', 1);
+
+    store.playerMove(E2E4);
+
+    expect(sanMoves(store)).toEqual(['e4']);
+    expect(loadGame(storage)?.sanMoves).toEqual(['e4']);
+  });
+
+  it("should apply the computer's reply only after 500 ms when the engine answers at once", async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+    expect(store.thinking()).toBe(true);
+
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS - 1);
+
+    expect(sanMoves(store)).toEqual(['e4']);
+    expect(store.thinking()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(sanMoves(store)).toEqual(['e4', 'e5']);
+    expect(store.thinking()).toBe(false);
+  });
+
+  it('should apply the reply at once when the engine answers after 500 ms', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS + 200);
+    expect(sanMoves(store)).toEqual(['e4']);
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sanMoves(store)).toEqual(['e4', 'e5']);
+    expect(store.thinking()).toBe(false);
+  });
+
+  it('should save the reply when the computer has moved', async () => {
+    const { store, gateway, storage } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+
+    expect(loadGame(storage)?.sanMoves).toEqual(['e4', 'e5']);
+  });
+
+  it('should let the computer move first when the player is black', async () => {
+    const { store, gateway } = setup();
+
+    store.startNewGame('b', 1);
+
+    expect(store.thinking()).toBe(true);
+    expect(gateway.searches).toHaveLength(1);
+    expect(gateway.searches[0].request.fen).toBe(START_FEN);
+    gateway.answer(0, 'e2e4');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+    expect(sanMoves(store)).toEqual(['e4']);
+    expect(store.thinking()).toBe(false);
+  });
+
+  it('should choose white from the random source when the choice is random and the roll is under 0.5', () => {
+    const { store, gateway } = setup([0.49]);
+
+    store.startNewGame('random', 1);
+
+    expect(store.record()?.playerColor).toBe('w');
+    expect(gateway.searches).toHaveLength(0);
+  });
+
+  it('should choose black from the random source when the choice is random and the roll is 0.5 or more', () => {
+    const { store, gateway } = setup([0.5]);
+
+    store.startNewGame('random', 1);
+
+    expect(store.record()?.playerColor).toBe('b');
+    expect(gateway.searches).toHaveLength(1);
+  });
+
+  it('should move for the computer when a restored game has the computer to move', async () => {
+    const storage: MemoryStore = new MemoryStore();
+    seedGame(storage, { playerColor: 'b', levelId: 1, sanMoves: [], resigned: false });
+    const { store, gateway } = setup([], storage);
+
+    store.restore();
+
+    expect(store.thinking()).toBe(true);
+    expect(gateway.searches).toHaveLength(1);
+    gateway.answer(0, 'd2d4');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+    expect(sanMoves(store)).toEqual(['d4']);
+    expect(loadGame(storage)?.sanMoves).toEqual(['d4']);
+  });
+
+  it('should not ask the engine when a restored game has the player to move', () => {
+    const storage: MemoryStore = new MemoryStore();
+    seedGame(storage, { playerColor: 'w', levelId: 1, sanMoves: [], resigned: false });
+    const { store, gateway } = setup([], storage);
+
+    store.restore();
+
+    expect(store.record()?.sanMoves).toEqual([]);
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(0);
+  });
+
+  it('should not ask the engine when a restored game is already over', () => {
+    const storage: MemoryStore = new MemoryStore();
+    seedGame(storage, {
+      playerColor: 'w',
+      levelId: 1,
+      sanMoves: [...FOOLS_MATE_BEFORE_MATE, 'Qh4#'],
+      resigned: false,
+    });
+    const { store, gateway } = setup([], storage);
+
+    store.restore();
+
+    expect(store.position()?.outcome.kind).toBe('checkmate');
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(0);
+  });
+
+  it('should ignore a board move when the computer is thinking', () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.playerMove(fromUci('d2d4'));
+    store.playerMove(fromUci('e7e5'));
+
+    expect(sanMoves(store)).toEqual(['e4']);
+    expect(gateway.searches).toHaveLength(1);
+  });
+
+  it('should ignore a board move when the game is over', () => {
+    const storage: MemoryStore = new MemoryStore();
+    seedGame(storage, {
+      playerColor: 'w',
+      levelId: 1,
+      sanMoves: [...FOOLS_MATE_BEFORE_MATE, 'Qh4#'],
+      resigned: false,
+    });
+    const { store, gateway } = setup([], storage);
+    store.restore();
+
+    store.playerMove(E2E4);
+
+    expect(sanMoves(store)).toEqual([...FOOLS_MATE_BEFORE_MATE, 'Qh4#']);
+    expect(gateway.searches).toHaveLength(0);
+  });
+
+  it('should ignore a board move when there is no game', () => {
+    const { store } = setup();
+    store.restore();
+
+    store.playerMove(E2E4);
+
+    expect(store.record()).toBeNull();
+  });
+
+  it('should ignore a board move when it is illegal', () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+
+    store.playerMove(fromUci('e2e5'));
+
+    expect(sanMoves(store)).toEqual([]);
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(0);
+  });
+
+  it("should ignore the engine's answer when the player takes back during thinking", async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.takeBack();
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS * 2);
+
+    expect(gateway.cancel).toHaveBeenCalled();
+    expect(sanMoves(store)).toEqual([]);
+    expect(positionOf(store.record() as GameRecord).fen).toBe(START_FEN);
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(1);
+  });
+
+  it('should take back the player move and the reply when the computer has answered', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+
+    store.takeBack();
+
+    expect(sanMoves(store)).toEqual([]);
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(1);
+  });
+
+  it('should do nothing when taking back with nothing to take back during thinking', () => {
+    const { store, gateway } = setup();
+    store.startNewGame('b', 1);
+
+    store.takeBack();
+
+    expect(store.thinking()).toBe(true);
+    expect(gateway.cancel).not.toHaveBeenCalled();
+  });
+
+  it('should discard the pending reply when a new game starts during thinking', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.startNewGame('w', 2);
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS * 2);
+
+    expect(gateway.cancel).toHaveBeenCalled();
+    expect(sanMoves(store)).toEqual([]);
+    expect(store.record()?.levelId).toBe(2);
+    expect(store.thinking()).toBe(false);
+  });
+
+  it('should cancel the search when the player resigns during thinking', async () => {
+    const { store, gateway, storage } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.resign();
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS * 2);
+
+    expect(gateway.cancel).toHaveBeenCalled();
+    expect(sanMoves(store)).toEqual(['e4']);
+    expect(store.position()?.outcome).toEqual({ kind: 'resigned', winner: 'b' });
+    expect(store.thinking()).toBe(false);
+    expect(loadGame(storage)?.resigned).toBe(true);
+  });
+
+  it('should not ask the engine when the player move ends the game', () => {
+    const storage: MemoryStore = new MemoryStore();
+    seedGame(storage, {
+      playerColor: 'b',
+      levelId: 1,
+      sanMoves: [...FOOLS_MATE_BEFORE_MATE],
+      resigned: false,
+    });
+    const { store, gateway } = setup([], storage);
+    store.restore();
+
+    store.playerMove(fromUci('d8h4'));
+
+    expect(store.position()?.outcome.kind).toBe('checkmate');
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(0);
+  });
+
+  it('should set engineError and stop thinking when the search fails', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    gateway.fail(0, new EngineError('worker crashed'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.engineError()).toBe(true);
+    expect(store.thinking()).toBe(false);
+    expect(sanMoves(store)).toEqual(['e4']);
+  });
+
+  it('should search again and clear the error when the engine is retried', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+    gateway.fail(0, new EngineError('worker crashed'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    store.retryEngine();
+
+    expect(store.engineError()).toBe(false);
+    expect(store.thinking()).toBe(true);
+    expect(gateway.searches).toHaveLength(2);
+    gateway.answer(1, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+    expect(sanMoves(store)).toEqual(['e4', 'e5']);
+    expect(store.thinking()).toBe(false);
+  });
+
+  it('should not search when the engine is retried without an error', () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+
+    store.retryEngine();
+
+    expect(gateway.searches).toHaveLength(0);
+    expect(store.thinking()).toBe(false);
+  });
+
+  it('should set engineError when the engine answers with an illegal move', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    gateway.answer(0, 'e2e4');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+
+    expect(store.engineError()).toBe(true);
+    expect(store.thinking()).toBe(false);
+  });
+
+  it('should not report an error when a search that was cancelled by the player fails late', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.takeBack();
+    gateway.fail(0, new SearchCancelledError());
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.engineError()).toBe(false);
+  });
+
+  it('should ignore a late engine failure when the player took back', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.takeBack();
+    gateway.fail(0, new EngineError('late failure'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.engineError()).toBe(false);
+  });
+
+  it('should clear the error when the player starts a new game after a failure', async () => {
+    const { store, gateway } = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+    gateway.fail(0, new EngineError('worker crashed'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    store.startNewGame('w', 1);
+
+    expect(store.engineError()).toBe(false);
+    expect(sanMoves(store)).toEqual([]);
+  });
+
+  it('should keep playing when saving fails', async () => {
+    const { store, gateway } = setup([], new FullStore());
+    store.startNewGame('w', 1);
+
+    store.playerMove(E2E4);
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+
+    expect(sanMoves(store)).toEqual(['e4', 'e5']);
+  });
+
+  it("should use the player's colour as the orientation when the board is not flipped", () => {
+    const { store } = setup();
+
+    store.startNewGame('b', 1);
+
+    expect(store.orientation()).toBe('b');
+  });
+
+  it('should reverse the orientation when the board is flipped', () => {
+    const { store } = setup();
+    store.startNewGame('b', 1);
+
+    store.updateSettings({ boardFlipped: true });
+
+    expect(store.orientation()).toBe('w');
+  });
+
+  it('should orient the board for white when there is no game', () => {
+    const { store } = setup();
+
+    expect(store.orientation()).toBe('w');
+  });
+
+  it('should store the level and colour choice as the last used ones when a game starts', () => {
+    const { store, storage } = setup([0.1]);
+
+    store.startNewGame('random', 3);
+
+    expect(store.settings().lastLevelId).toBe(3);
+    expect(store.settings().lastColorChoice).toBe('random');
+    expect(loadSettings(storage).lastLevelId).toBe(3);
+    expect(loadSettings(storage).lastColorChoice).toBe('random');
+  });
+
+  it('should save and expose the patch when settings are updated', () => {
+    const { store, storage } = setup();
+
+    store.updateSettings({ soundOn: false });
+
+    expect(store.settings().soundOn).toBe(false);
+    expect(loadSettings(storage).soundOn).toBe(false);
+  });
+
+  it('should restore saved settings when the store starts', () => {
+    const storage: MemoryStore = new MemoryStore();
+    const saved: Settings = {
+      soundOn: false,
+      boardFlipped: true,
+      lastLevelId: 4,
+      lastColorChoice: 'b',
+    };
+    saveSettings(storage, saved);
+
+    const { store } = setup([], storage);
+    store.restore();
+
+    expect(store.settings()).toEqual(saved);
+  });
+
+  it('should expose the level of the game when a game is running', () => {
+    const { store } = setup();
+
+    store.startNewGame('w', 5);
+
+    expect(store.level()?.id).toBe(5);
+  });
+});
