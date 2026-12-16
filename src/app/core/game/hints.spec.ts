@@ -1,8 +1,8 @@
 import { Chess } from 'chess.js';
-import type { Square } from 'chess.js';
+import type { Move, Square } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import { newGame, positionOf } from './game';
-import type { GameRecord, Position } from './game';
+import type { GameRecord, MoveInput, Position } from './game';
 import { previewMoves, riskyDestinations } from './hints';
 
 function positionAfter(...sanMoves: readonly string[]): Position {
@@ -76,6 +76,30 @@ describe('riskyDestinations', () => {
 
     expect(compute).not.toThrow();
     expect(legalMoves).toEqual(position.legalMoves);
+  });
+});
+
+describe('riskyDestinations with special captures', () => {
+  it('should leave a destination out when the only attacker is pinned', () => {
+    const fen: string = '4k3/8/4n3/8/8/8/1B6/4R1K1 w - - 0 1';
+    const legalMoves: readonly MoveInput[] = new Chess(fen)
+      .moves({ verbose: true })
+      .map((move: Move): MoveInput => ({ from: move.from, to: move.to }));
+
+    const risky: ReadonlyMap<Square, readonly Square[]> = riskyDestinations(fen, legalMoves, 'b2');
+
+    expect(risky.has('d4')).toBe(false);
+  });
+
+  it('should list the pawn that could capture en passant when a pawn advances two squares', () => {
+    const fen: string = '4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1';
+    const legalMoves: readonly MoveInput[] = new Chess(fen)
+      .moves({ verbose: true })
+      .map((move: Move): MoveInput => ({ from: move.from, to: move.to }));
+
+    const risky: ReadonlyMap<Square, readonly Square[]> = riskyDestinations(fen, legalMoves, 'e2');
+
+    expect(risky.get('e4')).toEqual(['d4']);
   });
 });
 

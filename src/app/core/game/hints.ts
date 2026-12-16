@@ -27,11 +27,17 @@ function distinctDestinations(from: Square, legalMoves: readonly MoveInput[]): M
   return [...byDestination.values()];
 }
 
-function attackersAfter(fen: string, move: MoveInput): Square[] {
+function capturingSquares(fen: string, move: MoveInput): Square[] {
   const chess: Chess = new Chess(fen);
-  const mover: Color = chess.turn();
-  chess.move({ from: move.from, to: move.to, promotion: move.promotion });
-  return sortedUnique(chess.attackers(move.to, opposite(mover)));
+  const played: Move = chess.move({ from: move.from, to: move.to, promotion: move.promotion });
+  const advancedTwo: boolean = played.flags.includes('b');
+  const captures: Square[] = chess
+    .moves({ verbose: true })
+    .filter(
+      (reply: Move): boolean => reply.to === move.to || (advancedTwo && reply.flags.includes('e')),
+    )
+    .map((reply: Move): Square => reply.from);
+  return sortedUnique(captures);
 }
 
 export function riskyDestinations(
@@ -41,7 +47,7 @@ export function riskyDestinations(
 ): ReadonlyMap<Square, readonly Square[]> {
   const risky: Map<Square, readonly Square[]> = new Map<Square, readonly Square[]>();
   distinctDestinations(from, legalMoves).forEach((move: MoveInput): void => {
-    const attackers: Square[] = attackersAfter(fen, move);
+    const attackers: Square[] = capturingSquares(fen, move);
     if (attackers.length > 0) {
       risky.set(move.to, attackers);
     }
