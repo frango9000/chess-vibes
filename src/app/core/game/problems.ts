@@ -6,12 +6,16 @@ export type PositionProblem =
   | { readonly kind: 'missing-king'; readonly color: Color }
   | { readonly kind: 'extra-kings'; readonly color: Color }
   | { readonly kind: 'pawn-on-back-rank'; readonly color: Color }
-  | { readonly kind: 'opponent-in-check'; readonly color: Color };
+  | { readonly kind: 'opponent-in-check'; readonly color: Color }
+  | { readonly kind: 'too-many-pieces' };
 
 interface Cell {
   readonly row: number;
   readonly file: number;
 }
+
+// Stockfish refuses a position with more pieces than this
+export const MAX_PIECES: number = 32;
 
 const COLORS: readonly Color[] = ['w', 'b'];
 const CASTLING_PATTERN: RegExp = /^(?:-|K?Q?k?q?)$/;
@@ -173,7 +177,10 @@ export function positionProblems(fen: string): readonly PositionProblem[] {
   const board: Board = parsePlacement(fen.split(' ')[0] ?? '') ?? [];
   const turn: Color = turnOfFen(fen);
   const checkable: boolean = COLORS.every((color: Color): boolean => kingCount(board, color) === 1);
-  return COLORS.flatMap((color: Color): readonly PositionProblem[] =>
-    problemsOfColor(board, color, turn, checkable),
+  const colorProblems: readonly PositionProblem[] = COLORS.flatMap(
+    (color: Color): readonly PositionProblem[] => problemsOfColor(board, color, turn, checkable),
   );
+  const crowded: boolean =
+    board.flat().filter((piece: PlacedPiece | null): boolean => piece !== null).length > MAX_PIECES;
+  return crowded ? [...colorProblems, { kind: 'too-many-pieces' }] : colorProblems;
 }

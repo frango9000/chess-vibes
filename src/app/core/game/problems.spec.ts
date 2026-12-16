@@ -15,7 +15,7 @@ describe('positionProblems', () => {
   });
 
   it('should report extra kings when a side has two', () => {
-    const fen: string = 'rnbqkbnr/pppppppp/8/8/3K4/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const fen: string = 'rnbqkbnr/pppppppp/8/8/3K4/8/PPPPPPP1/RNBQKBNR w KQkq - 0 1';
 
     expect(positionProblems(fen)).toEqual([{ kind: 'extra-kings', color: 'w' }]);
   });
@@ -86,6 +86,27 @@ describe('positionProblems', () => {
     );
 
     expect(kinds).toEqual(['missing-king', 'pawn-on-back-rank']);
+  });
+
+  it('should report no problems when the board holds exactly 32 pieces', () => {
+    const fen: string = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+
+    expect(positionProblems(fen)).toEqual([]);
+  });
+
+  it('should report too many pieces when the board holds 33', () => {
+    const fen: string = 'rnbqkbnr/pppppppp/8/8/4Q3/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+    expect(positionProblems(fen)).toEqual([{ kind: 'too-many-pieces' }]);
+  });
+
+  it('should list too many pieces after the problems of each colour when both apply', () => {
+    const fen: string = 'rnbqkbnr/pppppppp/8/8/3KK3/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+    expect(positionProblems(fen)).toEqual([
+      { kind: 'extra-kings', color: 'w' },
+      { kind: 'too-many-pieces' },
+    ]);
   });
 
   it('should not throw when the position cannot be parsed', () => {

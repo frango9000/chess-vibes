@@ -798,6 +798,12 @@ describe('Play', () => {
     );
   });
 
+  it('should word too many pieces in plain words when the board is paused', () => {
+    expect(problemText({ kind: 'too-many-pieces' })).toBe(
+      'There are more than 32 pieces on the board',
+    );
+  });
+
   it('should show no banner when the board is playable', () => {
     const harness: Harness = setup(
       recordOf('w', ['e4', 'e5']),

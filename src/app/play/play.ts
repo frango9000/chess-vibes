@@ -16,6 +16,7 @@ import { LEVELS } from '../core/difficulty/levels';
 import type { Level } from '../core/difficulty/levels';
 import { START_FEN, isFinished, takeBack } from '../core/game/game';
 import type { GameRecord, MoveInput, Outcome, Position, Segment } from '../core/game/game';
+import { MAX_PIECES } from '../core/game/problems';
 import type { PositionProblem } from '../core/game/problems';
 import { ConfirmDialog } from './confirm-dialog';
 import { Controls } from './controls';
@@ -45,16 +46,17 @@ function colorName(color: Color): string {
 }
 
 export function problemText(problem: PositionProblem): string {
-  const name: string = colorName(problem.color);
   switch (problem.kind) {
     case 'missing-king':
-      return `${name} has no king`;
+      return `${colorName(problem.color)} has no king`;
     case 'extra-kings':
-      return `${name} has more than one king`;
+      return `${colorName(problem.color)} has more than one king`;
     case 'pawn-on-back-rank':
-      return `${name} has a pawn on the back rank`;
+      return `${colorName(problem.color)} has a pawn on the back rank`;
     case 'opponent-in-check':
-      return `${name} is in check but it is ${colorName(opposite(problem.color))}'s turn`;
+      return `${colorName(problem.color)} is in check but it is ${colorName(opposite(problem.color))}'s turn`;
+    case 'too-many-pieces':
+      return `There are more than ${MAX_PIECES} pieces on the board`;
   }
 }
 

@@ -61,6 +61,21 @@ test('should pause the board until the king is back when a king is removed', asy
   await expect(boardMarks(page, '.move-dest')).toHaveCount(2);
 });
 
+test('should pause the board when a queen added to the start position makes 33 pieces', async ({
+  page,
+}) => {
+  await startGame(page, 'w', 1);
+  await enableDebugMode(page);
+
+  await editSquare(page, 'e4', 'edit-w-q', 'w');
+
+  await expect(page.getByTestId('paused-banner')).toContainText(
+    'There are more than 32 pieces on the board',
+  );
+  await clickSquare(page, 'd2', 'w');
+  await expect(boardMarks(page, '.move-dest')).toHaveCount(0);
+});
+
 test('should keep an edited board after a reload', async ({ page }) => {
   await startGame(page, 'w', 1);
   await enableDebugMode(page);

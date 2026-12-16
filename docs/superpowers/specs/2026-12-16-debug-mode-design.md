@@ -81,8 +81,9 @@ stands on any square, then keep playing from the edited board.
   components only call them.
 - **Broken boards.** The start of the last segment may be a placement chess.js rejects. A pure
   check returns the list of problems for a position (each side exactly one king; no pawn on the
-  first or last rank; the side not to move is not in check). An empty list means playable. Only
-  playable positions are given to chess.js.
+  first or last rank; the side not to move is not in check; no more than 32 pieces in all, because
+  the bundled Stockfish rejects a larger board as an invalid FEN and its worker crashes). An empty
+  list means playable. Only playable positions are given to chess.js.
 - **Saved games from before this change** (with `sanMoves`) load as one segment from the standard
   position. A saved record that does not load is treated as no game, as today.
 - **Saved settings from before this change** (no `debugMode` field) load with debug mode off and

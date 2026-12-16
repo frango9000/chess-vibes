@@ -379,6 +379,22 @@ describe('PlayStore', () => {
     expect(store.thinking()).toBe(true);
   });
 
+  it('should not ask the engine when an edit puts more than 32 pieces on the board', () => {
+    const { store, gateway }: Fixture = setup();
+    store.updateSettings({ debugMode: true });
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    store.editSquare('e5', { color: 'w', type: 'q' });
+
+    expect(store.position()?.outcome).toEqual({
+      kind: 'paused',
+      problems: [{ kind: 'too-many-pieces' }],
+    });
+    expect(store.thinking()).toBe(false);
+    expect(gateway.searches).toHaveLength(1);
+  });
+
   it("should start the computer's turn when an edit leaves it to move", () => {
     const { store, gateway }: Fixture = setup();
     store.updateSettings({ debugMode: true });

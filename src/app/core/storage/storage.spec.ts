@@ -89,6 +89,7 @@ const EDITED_GAME: GameRecord = {
 };
 
 const PAUSED_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w kq - 0 1';
+const CROWDED_FEN: string = 'rnbqkbnr/pppppppp/8/8/4Q3/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const PAUSED_GAME: GameRecord = {
   playerColor: 'w',
@@ -334,6 +335,16 @@ describe('game storage', () => {
         ...GAME,
         segments: [
           { startFen: PAUSED_FEN, sanMoves: [] },
+          { startFen: START_FEN, sanMoves: [] },
+        ],
+      }),
+    ],
+    [
+      'a segment before the last has more than 32 pieces',
+      entry({
+        ...GAME,
+        segments: [
+          { startFen: CROWDED_FEN, sanMoves: [] },
           { startFen: START_FEN, sanMoves: [] },
         ],
       }),
