@@ -51,7 +51,7 @@ the latest move and the primary action, plus these danger marks and check, which
 
 - **Chosen: pure functions in the rules module, drawn through chessground's per-square classes.**
   `src/app/core/game/` gains a function that plays a candidate move on a copy of the position and
-  asks chess.js (`attackers(square, colour)`) which enemy pieces attack the destination, and a
+  lists the opponent's legal moves that capture the moved piece, and a
   function that lists a piece's moves as if it were that side's turn. The board passes the results
   to chessground as `highlight.custom` square classes, styled in `board.css`.
 - Rejected: chessground's SVG drawing layer (`drawable.autoShapes`) — circles and arrows clash with
@@ -61,15 +61,19 @@ the latest move and the primary action, plus these danger marks and check, which
 
 ## Decided
 
-- "Could capture it" = after the move, some enemy piece attacks the destination square
-  (chess.js `attackers`). Defended squares still count as risky. A king's legal moves never land on
-  attacked squares, so king destinations are never red.
-- En passant: the destination of an en passant capture is checked like any other square; a pawn
-  that has just advanced two squares is not flagged as capturable en passant (a known gap, accepted).
+- "Could capture it" = after the move, the opponent has a legal move that captures the moved
+  piece: one landing on the destination, or an en passant capture of a pawn that just advanced two
+  squares. chess.js `attackers()` is not used: it counts pinned pieces and a king stepping into
+  check, which would mark safe squares red (checked 2026-12-16: a pinned knight is an "attacker" but
+  has no legal capture; an en passant capture is a legal capture but not an "attacker"). Defended
+  squares still count as risky. A king's legal moves never land on attacked squares, so king
+  destinations are never red.
 - Promotion destinations are judged with the promoted queen.
 - Hover preview of a piece whose side is not to move uses the position with the turn switched; if
   switching the turn makes the position illegal (that side's opponent in check), the preview shows
-  nothing.
+  nothing. chess.js accepts such a FEN without error (checked 2026-12-16), so this is an explicit
+  check. When the piece's side is already to move, the FEN is used unchanged, so a legal en passant
+  capture shows in its preview.
 - While a piece is held, pointing at squares only drives the attacker outline; the hover preview
   is off until the piece is placed or released.
 

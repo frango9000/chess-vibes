@@ -11,7 +11,7 @@ and maps a pointer position to a square. The `Board` component tracks the held p
 `events.select`) and the pointer, and pushes `highlight.custom` classes; `board.css` styles every
 mark in the newspaper palette.
 
-**Tech Stack:** Angular 22 (zoneless, signals), chess.js 1.4.0 (`attackers`), chessground 10.5.0
+**Tech Stack:** Angular 22 (zoneless, signals), chess.js 1.4.0, chessground 10.5.0
 (`highlight.custom`, `events.select`), Vitest + jsdom, Playwright.
 
 **Spec:** `docs/superpowers/specs/2026-12-16-move-hints-design.md` (and the main design
@@ -57,7 +57,7 @@ export function riskyDestinations(
   fen: string,
   legalMoves: readonly MoveInput[],
   from: Square,
-): ReadonlyMap<Square, readonly Square[]>; // destination → enemy squares attacking it after the move; only risky destinations, attackers sorted
+): ReadonlyMap<Square, readonly Square[]>; // destination → squares of enemy pieces with a legal capture of the moved piece; only risky destinations, sorted
 export function previewMoves(fen: string, square: Square): readonly Square[]; // as if the piece's side were to move; sorted; [] when empty or illegal
 ```
 
@@ -69,6 +69,9 @@ export function previewMoves(fen: string, square: Square): readonly Square[]; //
     `['f6', 'h8']`, `h8` is absent, and the map has no duplicate entries for the four promotion moves.
   - `riskyDestinations` returns an empty map when `from` has no legal moves (e.g. `a1` at the start).
   - it does not mutate `legalMoves` (freeze the array).
+  - a pinned piece is not an attacker: in `4k3/8/4n3/8/8/8/1B6/4R1K1 w - - 0 1`, from `b2` the
+    destination `d4` is absent (the knight on e6 is pinned by the rook on e1).
+  - en passant counts: in `4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1`, from `e2`, `e4` maps to `['d4']`.
   - `previewMoves(startFen, 'g8')` is `['f6', 'h6']` (Black's knight while White is to move);
     `previewMoves(startFen, 'e4')` is `[]` (empty square).
   - after `e4 f5 Qh5+` (Black to move, in check), `previewMoves(fen, 'h5')` is `[]`
@@ -76,11 +79,13 @@ export function previewMoves(fen: string, square: Square): readonly Square[]; //
   - `previewMoves(startFen, 'e2')` is `['e3', 'e4']`.
 - [ ] **Step 2: Run** `yarn test --include "**/game/hints.spec.ts"`. Expected: FAIL, module not found.
 - [ ] **Step 3: Implement.** For each distinct destination of `from` (promotion moves: use the
-  `'q'` entry), play the move on a fresh `Chess(fen)` and call
-  `attackers(to, <the opponent of the mover>)`. For `previewMoves`, rebuild the FEN with the
-  piece's colour to move and the en passant field cleared; if `new Chess(...)` throws or the side
-  not to move is in check, return `[]`; otherwise the distinct `to` squares of
-  `moves({ square, verbose: true })`.
+  `'q'` entry), play the move on a fresh `Chess(fen)`; the opponent is then to move, and the risky
+  attackers are the `from` squares of its legal verbose moves with `to` equal to the destination,
+  plus, when the move was a two-square pawn advance, its en passant captures (`flags` contains
+  `'e'`). Do not use `attackers()`: it counts pinned pieces. For `previewMoves`, when the piece's
+  side is not to move, rebuild the FEN with that side to move and the en passant field cleared;
+  chess.js accepts a FEN whose side not to move is in check, so check that explicitly and return
+  `[]`; otherwise the distinct `to` squares of `moves({ square, verbose: true })`.
 - [ ] **Step 4: Run** the same command. Expected: PASS. Then `yarn test` and `yarn lint`.
 - [ ] **Step 5: Commit** `feat(game): add risky destination and move preview rules`.
 
@@ -121,9 +126,10 @@ export function squareAt(bounds: DOMRectReadOnly, orientation: Color, x: number,
     - `pointerleave` clears attackers and preview; a new `view` clears every hint (stale hints);
     - with orientation black, pointing at the screen position of white's `a1` previews `h8`'s piece.
 - [ ] **Step 2: Run** `yarn test --include "**/board/*.spec.ts"`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The board keeps the held square (set from `events.select` when the
-  square holds a movable piece of `movableColor`, cleared when chessground's `state.selected`
-  is undefined, on a move and on a new view), the risky map for it, and the pointer square;
+- [ ] **Step 3: Implement.** The board keeps the held square. Chessground calls `events.select`
+  on every click (destinations and empty squares too) and delivers it through `setTimeout(…, 1)`,
+  after its own state has changed: in the callback, read `api.state.selected` (undefined means
+  nothing is held); also clear the held square on a move and on a new view. It keeps the risky map for it, and the pointer square;
   it pushes `highlight.custom` through `api.set` on every change. Pointer listeners go on the
   board host element, read `pointerType`, and use `squareAt` with the `cg-board` bounds.
 - [ ] **Step 4: Style the marks in `board.css`** (the bug fix and the new marks), scoped under
