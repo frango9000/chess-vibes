@@ -10,11 +10,12 @@ app-board .board-host {
   height: 100%;
 }
 
-/* chessground shrinks cg-container to a multiple of 8 device pixels, so the outline goes on it,
-   not on the host, and it is centred so the leftover pixels split evenly left and right. */
+/* chessground sets cg-container's size inline, rounded down to a multiple of 8 device pixels,
+   which leaves up to 7px of empty margin beside the board. Fill the host instead; squares may
+   then be fractional widths, and chessground reads the real size from cg-board's bounds. */
 app-board cg-container {
-  inset-inline: 0;
-  margin-inline: auto;
+  width: 100% !important;
+  height: 100% !important;
   outline: 2px solid var(--ink);
 }
 
