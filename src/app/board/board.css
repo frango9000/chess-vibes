@@ -21,6 +21,70 @@ app-board cg-board {
   background-size: 25% 25%;
 }
 
+app-board cg-board square.last-move {
+  background-color: color-mix(in srgb, var(--ink, #161514) 12%, transparent);
+}
+
+app-board cg-board square.selected {
+  background-color: var(--panel, #ebe5d8);
+}
+
+app-board cg-board square.check {
+  background-image: radial-gradient(
+    ellipse at center,
+    var(--accent, #c8321f) 0%,
+    color-mix(in srgb, var(--accent, #c8321f) 80%, transparent) 25%,
+    transparent 89%
+  );
+}
+
+app-board cg-board square.move-dest {
+  background-image: radial-gradient(
+    circle closest-side,
+    var(--ink, #161514) 0 26%,
+    transparent calc(26% + 1px)
+  );
+  cursor: pointer;
+}
+
+app-board cg-board square.move-dest.oc {
+  background-image: radial-gradient(
+    circle closest-side,
+    transparent 0 76%,
+    var(--ink, #161514) calc(76% + 1px) 90%,
+    transparent calc(90% + 1px)
+  );
+}
+
+app-board cg-board square.move-dest.risky {
+  background-image: radial-gradient(
+    circle closest-side,
+    var(--accent, #c8321f) 0 26%,
+    transparent calc(26% + 1px)
+  );
+}
+
+app-board cg-board square.move-dest.oc.risky {
+  background-image: radial-gradient(
+    circle closest-side,
+    transparent 0 76%,
+    var(--accent, #c8321f) calc(76% + 1px) 90%,
+    transparent calc(90% + 1px)
+  );
+}
+
+app-board cg-board square.attacker {
+  box-shadow: inset 0 0 0 3px var(--accent, #c8321f);
+}
+
+app-board cg-board square.preview {
+  background-image: radial-gradient(
+    circle closest-side,
+    color-mix(in srgb, var(--ink, #161514) 35%, transparent) 0 26%,
+    transparent calc(26% + 1px)
+  );
+}
+
 app-board .promotion-picker {
   position: absolute;
   inset: 0;

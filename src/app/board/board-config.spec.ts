@@ -2,10 +2,20 @@ import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
+import type { Square } from 'chess.js';
 import { newGame, playMove, positionOf } from '../core/game/game';
 import type { GameRecord, MoveInput, Position, PromotionPiece } from '../core/game/game';
-import { destsOf, promotionChoices, toChessgroundConfig } from './board-config';
-import type { BoardView } from './board-config';
+import {
+  NO_HINTS,
+  destsOf,
+  hintsFor,
+  promotionChoices,
+  sameHints,
+  squareAt,
+  toChessgroundConfig,
+  toHintClasses,
+} from './board-config';
+import type { BoardView, HintState } from './board-config';
 
 const PROMOTION_MOVES: readonly string[] = ['h4', 'g5', 'hxg5', 'h6', 'gxh6', 'Bg7', 'hxg7', 'Nf6'];
 
@@ -87,6 +97,108 @@ describe('board config', () => {
       const legalMoves: readonly MoveInput[] = startPosition().legalMoves;
 
       expect(promotionChoices(legalMoves, 'e2', 'e5')).toEqual([]);
+    });
+  });
+
+  describe('toHintClasses', () => {
+    it('should name each square after its hint when the squares differ', () => {
+      const classes: Map<Key, string> = toHintClasses({
+        risky: ['c4'],
+        attackers: ['d5'],
+        preview: [],
+      });
+
+      expect(classes).toEqual(
+        new Map<Key, string>([
+          ['c4', 'risky'],
+          ['d5', 'attacker'],
+        ]),
+      );
+    });
+
+    it('should join the classes with a space when a square is in two lists', () => {
+      const classes: Map<Key, string> = toHintClasses({
+        risky: ['c4'],
+        attackers: ['c4'],
+        preview: ['c4'],
+      });
+
+      expect(classes.get('c4')).toBe('risky attacker preview');
+    });
+
+    it('should return an empty map when there are no hints', () => {
+      expect(toHintClasses(NO_HINTS).size).toBe(0);
+    });
+  });
+
+  describe('squareAt', () => {
+    const bounds: DOMRectReadOnly = new DOMRect(0, 0, 400, 400);
+
+    it('should map the bottom-left corner to a1 and the top-right to h8 when white is at the bottom', () => {
+      expect(squareAt(bounds, 'w', 25, 375)).toBe('a1');
+      expect(squareAt(bounds, 'w', 375, 25)).toBe('h8');
+    });
+
+    it('should map the bottom-left corner to h8 and the top-right to a1 when black is at the bottom', () => {
+      expect(squareAt(bounds, 'b', 25, 375)).toBe('h8');
+      expect(squareAt(bounds, 'b', 375, 25)).toBe('a1');
+    });
+
+    it('should return null when the point is outside the board', () => {
+      expect(squareAt(bounds, 'w', -1, 100)).toBeNull();
+      expect(squareAt(bounds, 'w', 100, -1)).toBeNull();
+      expect(squareAt(bounds, 'w', 400, 100)).toBeNull();
+      expect(squareAt(bounds, 'w', 100, 400)).toBeNull();
+    });
+
+    it('should subtract the board offset when the board is not at the page origin', () => {
+      const offset: DOMRectReadOnly = new DOMRect(100, 50, 400, 400);
+
+      expect(squareAt(offset, 'w', 125, 425)).toBe('a1');
+      expect(squareAt(offset, 'w', 99, 425)).toBeNull();
+    });
+
+    it('should return null when the board has no size', () => {
+      expect(squareAt(new DOMRect(0, 0, 0, 0), 'w', 0, 0)).toBeNull();
+    });
+  });
+
+  describe('hintsFor', () => {
+    const risky: ReadonlyMap<Square, readonly Square[]> = new Map<Square, readonly Square[]>([
+      ['c4', ['d5']],
+      ['a6', ['b7']],
+    ]);
+
+    it('should list the risky squares and the attackers of the pointed square when a piece is held', () => {
+      const hints: HintState = hintsFor(startPosition().fen, 'f1', risky, 'c4');
+
+      expect(hints).toEqual({ risky: ['c4', 'a6'], attackers: ['d5'], preview: [] });
+    });
+
+    it('should show no attackers when the pointed square is not risky', () => {
+      const hints: HintState = hintsFor(startPosition().fen, 'f1', risky, 'e2');
+
+      expect(hints.attackers).toEqual([]);
+    });
+
+    it('should preview the pointed piece when nothing is held', () => {
+      const hints: HintState = hintsFor(startPosition().fen, null, new Map(), 'g8');
+
+      expect(hints).toEqual({ risky: [], attackers: [], preview: ['f6', 'h6'] });
+    });
+
+    it('should show nothing when nothing is held and nothing is pointed at', () => {
+      expect(hintsFor(startPosition().fen, null, new Map(), null)).toEqual(NO_HINTS);
+    });
+  });
+
+  describe('sameHints', () => {
+    it('should compare the squares in each list when two states are given', () => {
+      const one: HintState = { risky: ['c4'], attackers: [], preview: [] };
+
+      expect(sameHints(one, { risky: ['c4'], attackers: [], preview: [] })).toBe(true);
+      expect(sameHints(one, { risky: [], attackers: ['c4'], preview: [] })).toBe(false);
+      expect(sameHints(one, NO_HINTS)).toBe(false);
     });
   });
 
@@ -175,6 +287,21 @@ describe('board config', () => {
 
       expect(still.animation?.enabled).toBe(false);
       expect(animated.animation?.enabled).toBe(true);
+    });
+
+    it('should switch on the last-move and check highlights and leave the custom ones out', () => {
+      const config: Config = toChessgroundConfig(viewOf(startPosition()), noop, false);
+
+      expect(config.highlight).toEqual({ lastMove: true, check: true });
+    });
+
+    it('should report a selection through the callback when chessground selects a square', () => {
+      const onSelect: (key: Key) => void = vi.fn<(key: Key) => void>();
+      const config: Config = toChessgroundConfig(viewOf(startPosition()), noop, false, onSelect);
+
+      config.events?.select?.('f1');
+
+      expect(onSelect).toHaveBeenCalledWith('f1');
     });
 
     it('should report a user move through the callback when chessground moves a piece', () => {

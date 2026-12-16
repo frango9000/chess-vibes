@@ -2,6 +2,7 @@ import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
 import type { Color, Square } from 'chess.js';
 import type { MoveInput, PromotionPiece } from '../core/game/game';
+import { previewMoves } from '../core/game/hints';
 
 export interface BoardView {
   readonly fen: string;
@@ -12,6 +13,17 @@ export interface BoardView {
   readonly lastMove: readonly [Square, Square] | null;
   readonly inCheck: boolean;
 }
+
+export interface HintState {
+  readonly risky: readonly Square[];
+  readonly attackers: readonly Square[];
+  readonly preview: readonly Square[];
+}
+
+export const NO_HINTS: HintState = { risky: [], attackers: [], preview: [] };
+
+const FILES: string = 'abcdefgh';
+const BOARD_SQUARES: number = 8;
 
 type ChessgroundColor = 'white' | 'black';
 
@@ -46,10 +58,72 @@ export function promotionChoices(
   return PROMOTION_ORDER.filter((piece: PromotionPiece): boolean => offered.has(piece));
 }
 
+export function toHintClasses(hints: HintState): Map<Key, string> {
+  const classes: Map<Key, string[]> = new Map<Key, string[]>();
+  const add = (squares: readonly Square[], name: string): void => {
+    squares.forEach((square: Square): void => {
+      classes.set(square, [...(classes.get(square) ?? []), name]);
+    });
+  };
+  add(hints.risky, 'risky');
+  add(hints.attackers, 'attacker');
+  add(hints.preview, 'preview');
+  return new Map<Key, string>(
+    [...classes].map(([square, names]: [Key, string[]]): [Key, string] => [
+      square,
+      names.join(' '),
+    ]),
+  );
+}
+
+export function sameHints(first: HintState, second: HintState): boolean {
+  const key = (hints: HintState): string =>
+    [hints.risky, hints.attackers, hints.preview]
+      .map((squares: readonly Square[]): string => squares.join(','))
+      .join('|');
+  return key(first) === key(second);
+}
+
+export function squareAt(
+  bounds: DOMRectReadOnly,
+  orientation: Color,
+  x: number,
+  y: number,
+): Square | null {
+  if (bounds.width <= 0 || bounds.height <= 0) {
+    return null;
+  }
+  const column: number = Math.floor(((x - bounds.x) / bounds.width) * BOARD_SQUARES);
+  const row: number = Math.floor(((y - bounds.y) / bounds.height) * BOARD_SQUARES);
+  if (column < 0 || column >= BOARD_SQUARES || row < 0 || row >= BOARD_SQUARES) {
+    return null;
+  }
+  const file: number = orientation === 'w' ? column : BOARD_SQUARES - 1 - column;
+  const rank: number = orientation === 'w' ? BOARD_SQUARES - row : row + 1;
+  return `${FILES[file]}${rank}` as Square;
+}
+
+export function hintsFor(
+  fen: string,
+  held: Square | null,
+  risky: ReadonlyMap<Square, readonly Square[]>,
+  pointed: Square | null,
+): HintState {
+  if (held !== null) {
+    return {
+      risky: [...risky.keys()],
+      attackers: pointed === null ? [] : (risky.get(pointed) ?? []),
+      preview: [],
+    };
+  }
+  return { risky: [], attackers: [], preview: pointed === null ? [] : previewMoves(fen, pointed) };
+}
+
 export function toChessgroundConfig(
   view: BoardView,
   onMove: (from: Key, to: Key) => void,
   reducedMotion: boolean,
+  onSelect: (key: Key) => void = (): void => undefined,
 ): Config {
   return {
     fen: view.fen,
@@ -65,7 +139,8 @@ export function toChessgroundConfig(
     },
     premovable: { enabled: false },
     drawable: { enabled: false },
+    highlight: { lastMove: true, check: true },
     animation: { enabled: !reducedMotion },
-    events: { move: onMove },
+    events: { move: onMove, select: onSelect },
   };
 }
