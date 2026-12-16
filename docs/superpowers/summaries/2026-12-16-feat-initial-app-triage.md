@@ -11,6 +11,7 @@ Source: the deferred minors in the implementation ledger and the final whole-bra
 - Board tests too weak: lock, unlock after a view change, movable after resync (src/app/board/*.spec.ts) — c679b0b
 - PlayerStrip used NO_ERRORS_SCHEMA for chessground's `<piece>` and relied on CSS specificity (src/app/play/player-strip.ts) — ca75cec
 - takeBack updated a `let` inside `forEach`; `resignedBy` helper shadowed by a parameter (src/app/core/game/game.ts) — 7b7464e
+- The game-over dialog skipped behind the new-game dialog never appeared if that dialog was then cancelled (src/app/play/play.ts) — 84f376c
 
 ### Still deferred
 
@@ -28,8 +29,8 @@ Source: the deferred minors in the implementation ledger and the final whole-bra
 - Firefox is not tested — a manual game in Firefox during Task 14.
 - Two open tabs: the last writer wins — one person on one device.
 - Maskable icon corners sit about 1.2 px outside the safe zone — invisible in practice.
-- Returned by the review of this wave: the lock test asserts `movable.color` but not the exact `set` argument (board.spec.ts:201-202); `expectMovableFor` has no branch for a non-movable view (board-config.spec.ts:126); e2e helpers hard-code `LEVEL_COUNT` and check orientation, not the stored colour (e2e/helpers.ts:22,95-97); a blank line between test parts removed (game-flow.spec.ts:43).
-- Returned by the final fix wave re-review: the game-over dialog skipped behind the new-game dialog never appears if that dialog is then cancelled (play.ts:233-235); ConfirmDialog `open()` resets `returnValue`, so a synchronous reopen inside a `confirmed` handler would emit a false `dismissed`.
+- Returned by the review of this wave (owner kept them deferred): the lock test asserts `movable.color` but not the exact `set` argument (board.spec.ts:201-202); `expectMovableFor` has no branch for a non-movable view (board-config.spec.ts:126); e2e helpers hard-code `LEVEL_COUNT` and check orientation, not the stored colour (e2e/helpers.ts:22,95-97); a blank line between test parts removed (game-flow.spec.ts:43).
+- Returned by the final fix wave re-review: ConfirmDialog `open()` resets `returnValue`, so a synchronous reopen inside a `confirmed` handler would emit a false `dismissed`.
 
 ## Rulings
 
