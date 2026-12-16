@@ -193,6 +193,10 @@ export class Play {
     action?.();
   }
 
+  protected onConfirmDismissed(): void {
+    this.pendingConfirmation = null;
+  }
+
   protected openSettings(): void {
     this.settingsDialog()?.open();
   }
@@ -224,6 +228,8 @@ export class Play {
         this.sound.play(kind);
       }
       if (gameEnded(previous, current)) {
+        this.confirmDialog()?.close();
+        this.pendingConfirmation = null;
         this.gameOverDialog()?.open();
       }
     });

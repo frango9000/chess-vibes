@@ -163,6 +163,36 @@ describe('SoundPlayer', () => {
     expect(startedTones()).toBeGreaterThan(1);
   });
 
+  it('should stay silent without throwing when the audio context cannot be created', () => {
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        constructor() {
+          throw new DOMException('too many contexts', 'NotSupportedError');
+        }
+      },
+    );
+    const sound: SoundPlayer = player(true);
+
+    expect((): void => sound.play('move')).not.toThrow();
+    expect((): void => sound.unlock()).not.toThrow();
+  });
+
+  it('should stay silent when the browser refuses to resume the audio context', async () => {
+    const sound: SoundPlayer = player(true);
+    sound.unlock();
+    created[0].state = 'suspended';
+    created[0].resume.mockRejectedValue(new DOMException('blocked', 'InvalidStateError'));
+
+    sound.play('check');
+    await Promise.resolve();
+    await Promise.resolve();
+    sound.play('check');
+
+    expect(startedTones()).toBe(2);
+    expect(created[0].resume).toHaveBeenCalledTimes(1);
+  });
+
   it('should resume the audio context when the browser left it suspended', () => {
     const sound: SoundPlayer = player(true);
     sound.unlock();

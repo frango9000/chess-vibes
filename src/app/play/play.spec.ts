@@ -16,7 +16,7 @@ import type { KeyValueStore, Settings } from '../core/storage/storage';
 import { ENGINE_GATEWAY } from '../engine/engine-gateway';
 import type { EngineGateway } from '../engine/engine-gateway';
 import { Play } from './play';
-import { KEY_VALUE_STORE, PlayStore } from './play-store';
+import { KEY_VALUE_STORE, MIN_REPLY_DELAY_MS, PlayStore, RANDOM } from './play-store';
 import { SoundPlayer } from './sound';
 import type { SoundKind } from './sound';
 
@@ -33,6 +33,18 @@ class MemoryStore implements KeyValueStore {
 
   removeItem(key: string): void {
     this.items.delete(key);
+  }
+}
+
+class ReplyGateway implements EngineGateway {
+  constructor(private readonly bestMove: string) {}
+
+  search(): Promise<SearchResult> {
+    return Promise.resolve({ bestMove: this.bestMove, candidates: [this.bestMove] });
+  }
+
+  cancel(): void {
+    return;
   }
 }
 
@@ -82,6 +94,7 @@ function setup(
       { provide: ENGINE_GATEWAY, useValue: gateway },
       { provide: KEY_VALUE_STORE, useValue: storage },
       { provide: SoundPlayer, useValue: { play, unlock } },
+      { provide: RANDOM, useValue: (): number => 0.99 },
       {
         provide: CHESSGROUND,
         useValue: (): Api => ({ set: vi.fn(), destroy: vi.fn() }) as unknown as Api,
@@ -454,6 +467,66 @@ describe('Play', () => {
     harness.fixture.detectChanges();
 
     expect(dialog(harness, 'game-over-dialog').open).toBe(true);
+  });
+
+  it('should close a pending confirmation and show only the result when the computer ends the game', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness: Harness = setup(
+        recordOf('b', ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6']),
+        new ReplyGateway('h5f7'),
+      );
+      click(harness, 'resign');
+      expect(dialog(harness, 'confirm-dialog').open).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+      harness.fixture.detectChanges();
+
+      expect(dialog(harness, 'game-over-dialog').open).toBe(true);
+      expect(textOf(harness, 'game-over-dialog')).toContain('Checkmate. The computer wins.');
+      expect(dialog(harness, 'confirm-dialog').open).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should not act on the old confirmation when the game ended while it was open', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness: Harness = setup(
+        recordOf('b', ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6']),
+        new ReplyGateway('h5f7'),
+      );
+      const startNewGame: Mock<(choice: Color | 'random', levelId: number) => void> = vi.spyOn(
+        harness.store,
+        'startNewGame',
+      );
+      click(harness, 'new-game');
+      await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+      harness.fixture.detectChanges();
+
+      click(harness, 'game-over-close');
+      click(harness, 'confirm-yes');
+
+      expect(dialog(harness, 'new-game-dialog').open).toBe(false);
+      expect(startNewGame).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should forget the pending action when the confirmation is closed with escape', () => {
+    const harness: Harness = setup(recordOf('w', ['e4', 'e5']));
+    const resign: Mock<() => void> = vi.spyOn(harness.store, 'resign');
+    click(harness, 'resign');
+    dialog(harness, 'confirm-dialog').close();
+
+    click(harness, 'new-game');
+    dialog(harness, 'confirm-dialog').close();
+    click(harness, 'confirm-yes');
+
+    expect(resign).not.toHaveBeenCalled();
+    expect(dialog(harness, 'new-game-dialog').open).toBe(false);
   });
 
   it('should explain the failure and offer to try again when the engine failed', async () => {

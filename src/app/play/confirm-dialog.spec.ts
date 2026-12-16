@@ -53,4 +53,44 @@ describe('ConfirmDialog', () => {
     expect(confirmed).toBe(0);
     expect(element<HTMLDialogElement>(fixture, 'confirm-dialog').open).toBe(false);
   });
+
+  it('should emit dismissed when the dialog is closed without an answer', () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+    let dismissed: number = 0;
+    let confirmed: number = 0;
+    fixture.componentInstance.dismissed.subscribe((): void => {
+      dismissed += 1;
+    });
+    fixture.componentInstance.confirmed.subscribe((): void => {
+      confirmed += 1;
+    });
+    fixture.componentInstance.open('Resign this game?');
+
+    element<HTMLDialogElement>(fixture, 'confirm-dialog').close();
+
+    expect(dismissed).toBe(1);
+    expect(confirmed).toBe(0);
+  });
+
+  it('should not emit dismissed when yes was clicked', () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+    let dismissed: number = 0;
+    fixture.componentInstance.dismissed.subscribe((): void => {
+      dismissed += 1;
+    });
+    fixture.componentInstance.open('Resign this game?');
+
+    element<HTMLButtonElement>(fixture, 'confirm-yes').click();
+
+    expect(dismissed).toBe(0);
+  });
+
+  it('should close when asked to from outside', () => {
+    const fixture: ComponentFixture<ConfirmDialog> = render();
+    fixture.componentInstance.open('Resign this game?');
+
+    fixture.componentInstance.close();
+
+    expect(element<HTMLDialogElement>(fixture, 'confirm-dialog').open).toBe(false);
+  });
 });

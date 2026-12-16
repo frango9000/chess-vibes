@@ -56,4 +56,4 @@
   [playerColor]="playerColor()"
   (newGame)="openNewGameDialog()"
 />
-<app-confirm-dialog (confirmed)="onConfirmed()" />
+<app-confirm-dialog (confirmed)="onConfirmed()" (dismissed)="onConfirmDismissed()" />

@@ -35,6 +35,7 @@ function createContext(): AudioContext | null {
 export class SoundPlayer {
   private readonly store: PlayStore = inject(PlayStore);
   private context: AudioContext | null = null;
+  private broken: boolean = false;
 
   unlock(): void {
     this.audioContext();
@@ -49,14 +50,26 @@ export class SoundPlayer {
   }
 
   private audioContext(): AudioContext | null {
-    if (!this.store.settings().soundOn) {
+    if (!this.store.settings().soundOn || this.broken) {
       return null;
     }
-    this.context ??= createContext();
+    try {
+      this.context ??= createContext();
+    } catch {
+      return this.giveUp();
+    }
     if (this.context?.state === 'suspended') {
-      void this.context.resume();
+      this.context.resume().catch((): void => {
+        this.giveUp();
+      });
     }
     return this.context;
+  }
+
+  private giveUp(): null {
+    this.broken = true;
+    this.context = null;
+    return null;
   }
 
   private playTone(context: AudioContext, tone: Tone): void {
