@@ -10,6 +10,7 @@
     "lint": "ng lint",
     "test:coverage": "ng test --watch=false --coverage --coverage-reporters text",
     "e2e": "playwright test",
+    "e2e:check": "tsc -p e2e/tsconfig.json",
     "tune": "tsx tools/tune/tune.ts",
     "tune:check": "tsc -p tools/tsconfig.json"
   },
@@ -19,9 +20,7 @@
     "@angular/common": "^22.3.0",
     "@angular/compiler": "^22.3.0",
     "@angular/core": "^22.3.0",
-    "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
-    "@angular/router": "^22.3.0",
     "@angular/service-worker": "^22.3.0",
     "@fontsource/courier-prime": "5.3.1",
     "@fontsource/playfair-display": "5.3.1",
