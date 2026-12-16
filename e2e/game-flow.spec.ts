@@ -148,11 +148,16 @@ test('should start a game with the keyboard alone', async ({ page }) => {
 
 test('should open the new game dialog when a running game is replaced', async ({ page }) => {
   await startGame(page, 'w', 1);
+  await movePiece(page, 'e2', 'e4', 'w');
+  await expect(moveCells(page)).toHaveCount(2, { timeout: REPLY_TIMEOUT_MS });
 
   await page.getByTestId('new-game').click();
   await expect(page.getByTestId('confirm-dialog')).toBeVisible();
   await page.getByTestId('confirm-yes').click();
-
   await expect(page.getByTestId('new-game-dialog')).toBeVisible();
   await expect(page.getByTestId('confirm-dialog')).toBeHidden();
+  await page.getByTestId('start').click();
+
+  await expect(page.getByTestId('new-game-dialog')).toBeHidden();
+  await expect(moveCells(page)).toHaveCount(0);
 });
