@@ -88,6 +88,11 @@ export async function clickSquare(page: Page, square: string, orientation: Side)
   await page.mouse.click(point.x, point.y);
 }
 
+export async function tapSquare(page: Page, square: string, orientation: Side): Promise<void> {
+  const point: Point = await squareCenter(page, square, orientation);
+  await page.touchscreen.tap(point.x, point.y);
+}
+
 export async function hoverSquare(page: Page, square: string, orientation: Side): Promise<void> {
   const point: Point = await squareCenter(page, square, orientation);
   await page.mouse.move(point.x, point.y);

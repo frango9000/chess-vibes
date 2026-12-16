@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const BASE_URL = 'http://localhost:4321/chess-vibes/';
+const TOUCH_TAG: RegExp = /@touch/;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -13,7 +14,8 @@ export default defineConfig({
     reuseExistingServer: false,
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, grepInvert: TOUCH_TAG },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, grepInvert: TOUCH_TAG },
+    { name: 'touch-webkit', use: { ...devices['iPhone 15'] }, grep: TOUCH_TAG },
   ],
 });

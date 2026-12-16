@@ -1,5 +1,14 @@
 import type { Locator, Page } from '@playwright/test';
-import { clickSquare, expect, hoverSquare, seedGame, startGame, test, type Side } from './helpers';
+import {
+  clickSquare,
+  expect,
+  hoverSquare,
+  seedGame,
+  startGame,
+  tapSquare,
+  test,
+  type Side,
+} from './helpers';
 
 const CAPTURE_MOVES: readonly string[] = ['e4', 'd5'];
 const MARK_PROPERTIES: readonly string[] = ['background-image', 'box-shadow'];
@@ -84,6 +93,25 @@ test('should mark risky destinations in red when a capture awaits there', async 
   await expect(marks(page, '.risky')).toHaveCount(2);
   expect(await squaresOf(page, '.risky')).toEqual(['a6', 'c4']);
 });
+
+test(
+  'should hold and release a piece with taps when the player uses a touch screen',
+  { tag: '@touch' },
+  async ({ page }) => {
+    await seedCapture(page);
+
+    await tapSquare(page, 'f1', 'w');
+
+    await expect(marks(page, '.move-dest')).not.toHaveCount(0);
+    await expect(marks(page, '.risky')).toHaveCount(2);
+    expect(await squaresOf(page, '.risky')).toEqual(['a6', 'c4']);
+
+    await tapSquare(page, 'f1', 'w');
+
+    await expect(marks(page, '.move-dest')).toHaveCount(0);
+    await expect(marks(page, '.risky')).toHaveCount(0);
+  },
+);
 
 test('should outline the attackers when pointing at a risky square', async ({
   page,
