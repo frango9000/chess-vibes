@@ -1,5 +1,8 @@
 import { Chess } from 'chess.js';
 import type { Color, Move, PieceSymbol, Square } from 'chess.js';
+import { turnOfFen } from './placement';
+import { positionProblems } from './problems';
+import type { PositionProblem } from './problems';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
 
@@ -33,7 +36,8 @@ export type Outcome =
   | { readonly kind: 'playing' }
   | { readonly kind: 'checkmate'; readonly winner: Color }
   | { readonly kind: 'resigned'; readonly winner: Color }
-  | { readonly kind: 'draw'; readonly reason: DrawReason };
+  | { readonly kind: 'draw'; readonly reason: DrawReason }
+  | { readonly kind: 'paused'; readonly problems: readonly PositionProblem[] };
 
 export interface Position {
   readonly fen: string;
@@ -68,8 +72,16 @@ function replaySegment(segment: Segment): Chess {
   return chess;
 }
 
-function replayAll(record: GameRecord): readonly Chess[] {
-  return record.segments.map(replaySegment);
+function replayAll(segments: readonly Segment[]): readonly Chess[] {
+  return segments.map(replaySegment);
+}
+
+function historyOf(segments: readonly Segment[]): readonly Move[] {
+  return replayAll(segments).flatMap((chess: Chess): Move[] => chess.history({ verbose: true }));
+}
+
+function startProblems(segment: Segment): readonly PositionProblem[] {
+  return segment.sanMoves.length === 0 ? positionProblems(segment.startFen) : [];
 }
 
 function lastSegment(record: GameRecord): Segment {
@@ -106,6 +118,10 @@ export function newGame(playerColor: Color, levelId: number): GameRecord {
   };
 }
 
+export function isFinished(outcome: Outcome): boolean {
+  return outcome.kind === 'checkmate' || outcome.kind === 'resigned' || outcome.kind === 'draw';
+}
+
 export function allMoves(record: GameRecord): readonly string[] {
   return record.segments.flatMap((segment: Segment): readonly string[] => segment.sanMoves);
 }
@@ -132,13 +148,32 @@ export function outcomeOf(chess: Chess, resignedBy: Color | null): Outcome {
   return { kind: 'playing' };
 }
 
+function pausedPosition(
+  record: GameRecord,
+  segment: Segment,
+  problems: readonly PositionProblem[],
+): Position {
+  return {
+    fen: segment.startFen,
+    turn: turnOfFen(segment.startFen),
+    inCheck: false,
+    outcome: { kind: 'paused', problems },
+    legalMoves: [],
+    lastMove: null,
+    capturedBy: capturedPieces(historyOf(record.segments.slice(0, -1))),
+  };
+}
+
 export function positionOf(record: GameRecord): Position {
-  const replayed: readonly Chess[] = replayAll(record);
-  const chess: Chess = replayed[replayed.length - 1] as Chess;
-  const history: Move[] = replayed.flatMap((segment: Chess): Move[] =>
-    segment.history({ verbose: true }),
-  );
-  const last: Move | undefined = chess.history({ verbose: true }).at(-1);
+  const segment: Segment = lastSegment(record);
+  const problems: readonly PositionProblem[] = startProblems(segment);
+  if (problems.length > 0) {
+    return pausedPosition(record, segment, problems);
+  }
+  const chess: Chess = replaySegment(segment);
+  const lastHistory: readonly Move[] = chess.history({ verbose: true });
+  const history: readonly Move[] = [...historyOf(record.segments.slice(0, -1)), ...lastHistory];
+  const last: Move | undefined = lastHistory.at(-1);
   const outcome: Outcome = outcomeOf(chess, resigningColor(record));
 
   return {
@@ -154,6 +189,9 @@ export function positionOf(record: GameRecord): Position {
 
 export function playMove(record: GameRecord, move: MoveInput): GameRecord {
   const segment: Segment = lastSegment(record);
+  if (startProblems(segment).length > 0) {
+    throw new IllegalMoveError('The board has problems: nobody can move');
+  }
   const chess: Chess = replaySegment(segment);
   const outcome: Outcome = outcomeOf(chess, resigningColor(record));
   if (outcome.kind !== 'playing') {
@@ -170,8 +208,7 @@ export function playMove(record: GameRecord, move: MoveInput): GameRecord {
 
 export function takeBack(record: GameRecord): GameRecord {
   const segment: Segment = lastSegment(record);
-  const startTurn: string | undefined = segment.startFen.split(' ')[1];
-  const playerParity: number = startTurn === record.playerColor ? 0 : 1;
+  const playerParity: number = turnOfFen(segment.startFen) === record.playerColor ? 0 : 1;
   const lastPly: number = segment.sanMoves.length - 1;
   const lastPlayerPly: number = lastPly % 2 === playerParity ? lastPly : lastPly - 1;
   if (lastPlayerPly < 0) {

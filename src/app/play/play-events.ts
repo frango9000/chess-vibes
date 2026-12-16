@@ -1,4 +1,4 @@
-import { allMoves } from '../core/game/game';
+import { allMoves, isFinished } from '../core/game/game';
 import type { GameRecord, Position } from '../core/game/game';
 import type { SoundKind } from './sound';
 
@@ -10,8 +10,8 @@ export interface Snapshot {
 export function gameEnded(previous: Snapshot | null, current: Snapshot): boolean {
   return (
     previous !== null &&
-    previous.position.outcome.kind === 'playing' &&
-    current.position.outcome.kind !== 'playing'
+    !isFinished(previous.position.outcome) &&
+    isFinished(current.position.outcome)
   );
 }
 

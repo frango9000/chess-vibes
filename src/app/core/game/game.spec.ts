@@ -5,6 +5,7 @@ import {
   START_FEN,
   allMoves,
   fromUci,
+  isFinished,
   newGame,
   outcomeOf,
   playMove,
@@ -361,6 +362,62 @@ describe('game rules', () => {
         ['e4', 'e5'],
         [],
       ]);
+    });
+  });
+
+  describe('paused boards', () => {
+    const NO_WHITE_KING_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w kq - 0 1';
+    const paused: GameRecord = withSegments([{ startFen: NO_WHITE_KING_FEN, sanMoves: [] }]);
+
+    it('should pause without calling chess.js when the king is missing', () => {
+      const position: Position = positionOf(paused);
+
+      expect(position.outcome).toEqual({
+        kind: 'paused',
+        problems: [{ kind: 'missing-king', color: 'w' }],
+      });
+      expect(position.legalMoves).toEqual([]);
+      expect(position.fen).toBe(NO_WHITE_KING_FEN);
+      expect(position.turn).toBe('w');
+      expect(position.inCheck).toBe(false);
+      expect(position.lastMove).toBeNull();
+    });
+
+    it('should take the turn from the start position when the board is paused', () => {
+      const record: GameRecord = withSegments([
+        { startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR b kq - 0 1', sanMoves: [] },
+      ]);
+
+      expect(positionOf(record).turn).toBe('b');
+    });
+
+    it('should keep captures of earlier segments when the board is paused', () => {
+      const record: GameRecord = withSegments([
+        { startFen: START_FEN, sanMoves: ['e4', 'd5', 'exd5'] },
+        { startFen: NO_WHITE_KING_FEN, sanMoves: [] },
+      ]);
+
+      expect(positionOf(record).capturedBy).toEqual({ w: ['p'], b: [] });
+    });
+
+    it('should refuse a move on a paused board', () => {
+      expect(() => playMove(paused, { from: 'e2', to: 'e4' })).toThrow(IllegalMoveError);
+    });
+
+    it('should report paused rather than resigned when a paused board was resigned', () => {
+      expect(positionOf(resign(paused)).outcome.kind).toBe('paused');
+    });
+  });
+
+  describe('isFinished', () => {
+    it.each<[Outcome, boolean]>([
+      [{ kind: 'playing' }, false],
+      [{ kind: 'paused', problems: [{ kind: 'missing-king', color: 'w' }] }, false],
+      [{ kind: 'checkmate', winner: 'w' }, true],
+      [{ kind: 'resigned', winner: 'b' }, true],
+      [{ kind: 'draw', reason: 'stalemate' }, true],
+    ])('should classify %j as finished=%s', (outcome: Outcome, finished: boolean) => {
+      expect(isFinished(outcome)).toBe(finished);
     });
   });
 

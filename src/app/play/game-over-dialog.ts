@@ -30,6 +30,7 @@ export function outcomeText(outcome: Outcome, playerColor: Color): string {
     case 'draw':
       return DRAW_TEXT[outcome.reason];
     case 'playing':
+    case 'paused':
       return '';
   }
 }

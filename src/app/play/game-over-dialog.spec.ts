@@ -44,6 +44,15 @@ describe('outcomeText', () => {
   it('should return no text when the game is still being played', () => {
     expect(outcomeText({ kind: 'playing' }, 'w')).toBe('');
   });
+
+  it('should return no text when the board is paused', () => {
+    const outcome: Outcome = {
+      kind: 'paused',
+      problems: [{ kind: 'missing-king', color: 'w' }],
+    };
+
+    expect(outcomeText(outcome, 'w')).toBe('');
+  });
 });
 
 function render(outcome: Outcome, playerColor: Color): ComponentFixture<GameOverDialog> {

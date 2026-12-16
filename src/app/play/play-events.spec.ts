@@ -1,5 +1,6 @@
 import { START_FEN, newGame, playMove, positionOf, resign } from '../core/game/game';
 import type { GameRecord, MoveInput } from '../core/game/game';
+import { editSquare } from '../core/game/edit';
 import { gameEnded, soundForChange } from './play-events';
 import type { Snapshot } from './play-events';
 
@@ -62,5 +63,28 @@ describe('gameEnded', () => {
     expect(gameEnded(snapshot(resign(opening)), snapshot(resign(opening)))).toBe(false);
     expect(gameEnded(null, snapshot(resign(opening)))).toBe(false);
     expect(gameEnded(snapshot(opening), snapshot(opening))).toBe(false);
+  });
+
+  it('should be false when the board becomes paused', () => {
+    const broken: GameRecord = editSquare(opening, 'e8', null);
+
+    expect(gameEnded(snapshot(opening), snapshot(broken))).toBe(false);
+  });
+
+  it('should be false when the board is fixed after being paused', () => {
+    const broken: GameRecord = editSquare(opening, 'e8', null);
+    const fixed: GameRecord = editSquare(broken, 'e8', { color: 'b', type: 'k' });
+
+    expect(gameEnded(snapshot(broken), snapshot(fixed))).toBe(false);
+  });
+
+  it('should be true when an edit makes the game end', () => {
+    const open: GameRecord = {
+      ...newGame('w', 3),
+      segments: [{ startFen: 'k7/7p/1K5P/8/8/8/8/8 b - - 0 1', sanMoves: [] }],
+    };
+    const mate: GameRecord = editSquare(open, 'b7', { color: 'w', type: 'q' });
+
+    expect(gameEnded(snapshot(open), snapshot(mate))).toBe(true);
   });
 });

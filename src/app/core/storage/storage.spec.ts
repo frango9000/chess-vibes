@@ -88,6 +88,18 @@ const EDITED_GAME: GameRecord = {
   resigned: false,
 };
 
+const PAUSED_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w kq - 0 1';
+
+const PAUSED_GAME: GameRecord = {
+  playerColor: 'w',
+  levelId: 2,
+  segments: [
+    { startFen: START_FEN, sanMoves: ['e4', 'e5'] },
+    { startFen: PAUSED_FEN, sanMoves: [] },
+  ],
+  resigned: false,
+};
+
 const OLD_GAME: Readonly<Record<string, unknown>> = {
   playerColor: 'b',
   levelId: 3,
@@ -259,6 +271,15 @@ describe('game storage', () => {
     expect(loadGame(store)).toEqual(EDITED_GAME);
   });
 
+  it('should load a paused game when its last segment has no moves', () => {
+    const store: MemoryStore = new MemoryStore();
+    saveGame(store, PAUSED_GAME);
+
+    const game: GameRecord | null = loadGame(store);
+
+    expect(game).toEqual(PAUSED_GAME);
+  });
+
   it.each<[string, string]>([
     ['the JSON is malformed', '{not json'],
     ['the value is not an object', '[]'],
@@ -284,6 +305,29 @@ describe('game storage', () => {
     [
       'a segment start is not a position',
       entry({ ...GAME, segments: [{ startFen: 'nope', sanMoves: [] }] }),
+    ],
+    [
+      'a paused segment has moves',
+      entry({ ...GAME, segments: [{ startFen: PAUSED_FEN, sanMoves: ['e4'] }] }),
+    ],
+    [
+      'a segment before the last has problems',
+      entry({
+        ...GAME,
+        segments: [
+          { startFen: PAUSED_FEN, sanMoves: [] },
+          { startFen: START_FEN, sanMoves: [] },
+        ],
+      }),
+    ],
+    [
+      'a segment start is not well formed',
+      entry({
+        ...GAME,
+        segments: [
+          { startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -', sanMoves: [] },
+        ],
+      }),
     ],
     [
       'a segment move list does not replay',

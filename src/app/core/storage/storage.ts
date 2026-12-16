@@ -3,6 +3,7 @@ import { LEVELS } from '../difficulty/levels';
 import type { Level } from '../difficulty/levels';
 import { START_FEN, positionOf } from '../game/game';
 import type { GameRecord, Segment } from '../game/game';
+import { isWellFormedFen, positionProblems } from '../game/problems';
 
 export type ColorChoice = 'w' | 'b' | 'random';
 
@@ -125,7 +126,7 @@ function toSegment(value: unknown): Segment | null {
     return null;
   }
   const { startFen, sanMoves } = value;
-  return typeof startFen === 'string' && isStringArray(sanMoves)
+  return typeof startFen === 'string' && isWellFormedFen(startFen) && isStringArray(sanMoves)
     ? { startFen, sanMoves: [...sanMoves] }
     : null;
 }
@@ -144,6 +145,14 @@ function toSegments(data: UnknownRecord): readonly Segment[] | null {
     : null;
 }
 
+function hasConsistentProblems(segments: readonly Segment[]): boolean {
+  return segments.every((segment: Segment, index: number): boolean => {
+    const isLast: boolean = index === segments.length - 1;
+    const hasProblems: boolean = positionProblems(segment.startFen).length > 0;
+    return !hasProblems || (isLast && segment.sanMoves.length === 0);
+  });
+}
+
 function toGameRecord(data: unknown): GameRecord | null {
   if (!isRecord(data)) {
     return null;
@@ -154,6 +163,7 @@ function toGameRecord(data: unknown): GameRecord | null {
     !isColor(playerColor) ||
     !isKnownLevelId(levelId) ||
     segments === null ||
+    !hasConsistentProblems(segments) ||
     typeof resigned !== 'boolean'
   ) {
     return null;
