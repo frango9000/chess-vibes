@@ -63,6 +63,22 @@ async function paintOf(square: Locator): Promise<string[]> {
   }, MARK_PROPERTIES);
 }
 
+interface AccentPaint {
+  readonly image: string;
+  readonly accent: string;
+}
+
+async function accentPaintOf(square: Locator): Promise<AccentPaint> {
+  return square.evaluate((element: Element): AccentPaint => {
+    const probe: HTMLElement = document.createElement('span');
+    probe.style.color = getComputedStyle(element).getPropertyValue('--accent');
+    document.body.append(probe);
+    const accent: string = getComputedStyle(probe).color;
+    probe.remove();
+    return { image: getComputedStyle(element).backgroundImage, accent };
+  });
+}
+
 async function styleOf(square: Locator, property: string): Promise<string> {
   return square.evaluate(
     (element: Element, name: string): string => getComputedStyle(element).getPropertyValue(name),
@@ -92,6 +108,9 @@ test('should mark risky destinations in red when a capture awaits there', async 
 
   await expect(marks(page, '.risky')).toHaveCount(2);
   expect(await squaresOf(page, '.risky')).toEqual(['a6', 'c4']);
+  const { image, accent }: AccentPaint = await accentPaintOf(marks(page, '.risky').first());
+  expect(accent).toMatch(/^rgb/);
+  expect(image).toContain(accent);
 });
 
 test(
@@ -152,6 +171,9 @@ test('should ring a capture in a hover preview', async ({ page, browserName }) =
   expect(await squaresOf(page, '.preview.oc')).toEqual(['d5']);
   const [image]: string[] = await paintOf(rings);
   expect(image).not.toBe('none');
+  const plain: Locator = marks(page, '.preview:not(.oc)');
+  await expect(plain).toHaveCount(1);
+  expect(await squaresOf(page, '.preview:not(.oc)')).toEqual(['e5']);
 });
 
 test('should paint the held piece square when the player selects it', async ({ page }) => {

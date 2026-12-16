@@ -347,6 +347,10 @@ describe('Board', () => {
   describe('hints', () => {
     const AFTER_E4_D5: readonly string[] = ['e4', 'd5'];
 
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('should mark the risky destinations when a piece is held', () => {
       const harness: Harness = setup(viewOf(recordOf(AFTER_E4_D5)));
 
@@ -535,7 +539,6 @@ describe('Board', () => {
 
       pointer(harness, 'pointerup', 'g8');
       vi.runAllTimers();
-      vi.useRealTimers();
 
       expect(customOf(harness.api).get('f6')).toBe('preview');
     });
