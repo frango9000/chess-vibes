@@ -123,3 +123,62 @@ app-board .promotion-picker button {
   font: inherit;
   cursor: pointer;
 }
+
+app-board.debug .board-host {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+app-board .edit-menu {
+  --edit-menu-width: min(80%, 18rem);
+  --piece-image-size: 100%;
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: var(--edit-menu-width);
+  padding: 0.25rem;
+  border: 2px solid var(--ink, #161514);
+  background: var(--panel, #ebe5d8);
+  color: var(--ink, #161514);
+  font-family: var(--font-ui);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink, #161514) 35%, transparent);
+}
+
+app-board .edit-menu .edit-pieces {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.125rem;
+}
+
+app-board .edit-menu button {
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: var(--paper, #f6f2e9);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+app-board .edit-menu .edit-pieces button {
+  aspect-ratio: 1 / 1;
+  padding: 0.125rem;
+}
+
+app-board .edit-menu .edit-empty {
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+app-board .edit-menu button:hover,
+app-board .edit-menu button:focus-visible {
+  border-color: var(--accent, #c8321f);
+  outline: none;
+}

@@ -9,6 +9,7 @@ import {
   NO_HINTS,
   destsOf,
   hintsFor,
+  menuAnchor,
   promotionChoices,
   sameHints,
   squareAt,
@@ -28,6 +29,7 @@ function viewOf(position: Position, overrides: Partial<BoardView> = {}): BoardVi
     legalMoves: position.legalMoves,
     lastMove: position.lastMove,
     inCheck: position.inCheck,
+    paused: false,
     ...overrides,
   };
 }
@@ -181,6 +183,21 @@ describe('board config', () => {
 
     it('should return null when the board has no size', () => {
       expect(squareAt(new DOMRect(0, 0, 0, 0), 'w', 0, 0)).toBeNull();
+    });
+  });
+
+  describe('menuAnchor', () => {
+    it('should anchor below the square when the square is in the top half', () => {
+      expect(menuAnchor('a8', 'w')).toEqual({ x: 6.25, below: true, y: 12.5 });
+    });
+
+    it('should anchor above the square when the square is in the bottom half', () => {
+      expect(menuAnchor('e4', 'w')).toEqual({ x: 56.25, below: false, y: 50 });
+    });
+
+    it('should anchor through the board orientation when black is at the bottom', () => {
+      expect(menuAnchor('a8', 'b')).toEqual({ x: 93.75, below: false, y: 12.5 });
+      expect(menuAnchor('h1', 'b')).toEqual({ x: 6.25, below: true, y: 12.5 });
     });
   });
 

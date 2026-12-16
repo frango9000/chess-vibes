@@ -81,6 +81,7 @@ export class Play {
         legalMoves: [],
         lastMove: null,
         inCheck: false,
+        paused: false,
       };
     }
     const movable: boolean =
@@ -93,6 +94,7 @@ export class Play {
       legalMoves: movable ? position.legalMoves : [],
       lastMove: position.lastMove,
       inCheck: position.inCheck,
+      paused: position.outcome.kind === 'paused',
     };
   });
 

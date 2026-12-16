@@ -6,6 +6,7 @@ import {
   InjectionToken,
   Injector,
   afterNextRender,
+  computed,
   effect,
   inject,
   input,
@@ -20,18 +21,23 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
 import type { Square } from 'chess.js';
+import type { EditPiece } from '../core/game/edit';
 import type { MoveInput, PromotionPiece } from '../core/game/game';
 import { riskyDestinations } from '../core/game/hints';
 import {
+  LONG_PRESS_MS,
+  LONG_PRESS_SLOP_PX,
   NO_HINTS,
   hintsFor,
+  menuAnchor,
   promotionChoices,
   sameHints,
   squareAt,
   toChessgroundConfig,
   toHintClasses,
 } from './board-config';
-import type { BoardView, HintState } from './board-config';
+import type { BoardView, HintState, MenuAnchor, SquareEdit } from './board-config';
+import { EditMenu } from './edit-menu';
 
 export type ChessgroundFactory = (element: HTMLElement, config?: Config) => Api;
 
@@ -54,6 +60,14 @@ const PIECE_LABELS: Readonly<Record<PromotionPiece, string>> = {
   n: 'Knight',
 };
 
+interface Press {
+  readonly pointerId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly square: Square;
+  readonly opened: boolean;
+}
+
 type RiskyMap = ReadonlyMap<Square, readonly Square[]>;
 
 const NO_RISKY: RiskyMap = new Map<Square, readonly Square[]>();
@@ -66,17 +80,33 @@ function prefersReducedMotion(): boolean {
 
 @Component({
   selector: 'app-board',
+  imports: [EditMenu],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   styleUrl: './board.css',
+  host: { '[class.debug]': 'debug()' },
   template: `
     <div
       #host
       class="board-host"
+      (pointerdown)="onPointerDown($event)"
       (pointermove)="onPointerMove($event)"
       (pointerleave)="onPointerLeave()"
       (pointerup)="onPointerUp()"
+      (pointercancel)="endPress()"
+      (contextmenu)="onContextMenu($event)"
     ></div>
+    @if (menuSquare(); as square) {
+      <app-edit-menu
+        class="edit-menu"
+        [square]="square"
+        [style.left]="menuLeft()"
+        [style.top.%]="menuTop()"
+        [style.bottom.%]="menuBottom()"
+        (picked)="onPicked(square, $event)"
+        (dismissed)="closeMenu()"
+      />
+    }
     @if (pending(); as promotion) {
       <div class="promotion-picker" role="dialog" aria-label="Choose a promotion piece">
         @for (piece of promotion.choices; track piece) {
@@ -90,9 +120,31 @@ function prefersReducedMotion(): boolean {
 export class Board {
   readonly view: InputSignal<BoardView> = input.required<BoardView>();
   readonly moved: OutputEmitterRef<MoveInput> = output<MoveInput>();
+  readonly debug: InputSignal<boolean> = input<boolean>(false);
+  readonly edited: OutputEmitterRef<SquareEdit> = output<SquareEdit>();
 
   protected readonly pending: WritableSignal<PendingPromotion | null> =
     signal<PendingPromotion | null>(null);
+  protected readonly menuSquare: WritableSignal<Square | null> = signal<Square | null>(null);
+
+  private readonly anchor: Signal<MenuAnchor | null> = computed((): MenuAnchor | null => {
+    const square: Square | null = this.menuSquare();
+    return square === null ? null : menuAnchor(square, this.view().orientation);
+  });
+  protected readonly menuLeft: Signal<string | null> = computed((): string | null => {
+    const anchor: MenuAnchor | null = this.anchor();
+    return anchor === null
+      ? null
+      : `clamp(0%, calc(${anchor.x}% - var(--edit-menu-width) / 2), calc(100% - var(--edit-menu-width)))`;
+  });
+  protected readonly menuTop: Signal<number | null> = computed((): number | null => {
+    const anchor: MenuAnchor | null = this.anchor();
+    return anchor?.below === true ? anchor.y : null;
+  });
+  protected readonly menuBottom: Signal<number | null> = computed((): number | null => {
+    const anchor: MenuAnchor | null = this.anchor();
+    return anchor?.below === false ? anchor.y : null;
+  });
 
   private readonly host: Signal<ElementRef<HTMLElement>> =
     viewChild.required<ElementRef<HTMLElement>>('host');
@@ -104,6 +156,8 @@ export class Board {
   private held: Square | null = null;
   private risky: RiskyMap = NO_RISKY;
   private pointed: Square | null = null;
+  private press: Press | null = null;
+  private pressTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     afterNextRender((): void => {
@@ -115,7 +169,14 @@ export class Board {
       this.resetHints();
       this.api?.set({ ...this.configFor(view), selected: undefined });
     });
+    effect((): void => {
+      if (!this.debug()) {
+        this.endPress();
+        this.menuSquare.set(null);
+      }
+    });
     inject(DestroyRef).onDestroy((): void => {
+      this.endPress();
       this.api?.destroy();
       this.api = null;
     });
@@ -140,7 +201,64 @@ export class Board {
     this.resync();
   }
 
+  protected onPointerDown(event: PointerEvent): void {
+    this.endPress();
+    if (!this.debug() || event.pointerType !== 'touch') {
+      return;
+    }
+    const square: Square | null = this.squareUnder(event);
+    if (square === null) {
+      return;
+    }
+    this.press = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      square,
+      opened: false,
+    };
+    this.pressTimer = setTimeout((): void => {
+      this.pressTimer = null;
+      this.openFromPress();
+    }, LONG_PRESS_MS);
+  }
+
+  protected onContextMenu(event: MouseEvent): void {
+    if (!this.debug()) {
+      return;
+    }
+    event.preventDefault();
+    if (this.press !== null) {
+      this.openFromPress();
+      return;
+    }
+    const square: Square | null = this.squareUnder(event);
+    if (square !== null) {
+      this.openMenu(square);
+    }
+  }
+
+  protected endPress(): void {
+    if (this.pressTimer !== null) {
+      clearTimeout(this.pressTimer);
+      this.pressTimer = null;
+    }
+    this.press = null;
+  }
+
+  protected onPicked(square: Square, piece: EditPiece): void {
+    this.menuSquare.set(null);
+    this.edited.emit({ square, piece });
+  }
+
+  protected closeMenu(): void {
+    this.menuSquare.set(null);
+  }
+
   protected onPointerMove(event: PointerEvent): void {
+    if (this.movedTooFar(event)) {
+      this.endPress();
+    }
     if (event.pointerType !== 'mouse') {
       return;
     }
@@ -153,11 +271,13 @@ export class Board {
   }
 
   protected onPointerLeave(): void {
+    this.endPress();
     this.pointed = null;
     this.refreshHints();
   }
 
   protected onPointerUp(): void {
+    this.endPress();
     setTimeout((): void => this.refreshHints());
   }
 
@@ -173,7 +293,36 @@ export class Board {
     return { ...config, highlight: { ...config.highlight, custom: toHintClasses(this.hints) } };
   }
 
-  private squareUnder(event: PointerEvent): Square | null {
+  private movedTooFar(event: PointerEvent): boolean {
+    return (
+      this.press !== null &&
+      event.pointerId === this.press.pointerId &&
+      Math.hypot(event.clientX - this.press.x, event.clientY - this.press.y) > LONG_PRESS_SLOP_PX
+    );
+  }
+
+  private openFromPress(): void {
+    const press: Press | null = this.press;
+    if (press === null || press.opened) {
+      return;
+    }
+    if (this.pressTimer !== null) {
+      clearTimeout(this.pressTimer);
+      this.pressTimer = null;
+    }
+    this.press = { ...press, opened: true };
+    this.openMenu(press.square);
+  }
+
+  private openMenu(square: Square): void {
+    this.pending.set(null);
+    this.resetHints();
+    this.api?.cancelMove();
+    this.api?.set({ ...this.configFor(this.view()), selected: undefined });
+    this.menuSquare.set(square);
+  }
+
+  private squareUnder(event: MouseEvent): Square | null {
     const board: Element | null = this.host().nativeElement.querySelector('cg-board');
     if (board === null) {
       return null;
@@ -202,6 +351,9 @@ export class Board {
       return;
     }
     const view: BoardView = this.view();
+    if (view.paused) {
+      return;
+    }
     const held: Square | null = this.liveHeld();
     if (held !== this.held) {
       this.held = held;

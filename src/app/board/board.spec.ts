@@ -7,14 +7,17 @@ import type { Color, Square } from 'chess.js';
 import type { Mock } from 'vitest';
 import { START_FEN, newGame, playMove, positionOf } from '../core/game/game';
 import type { GameRecord, MoveInput, Position } from '../core/game/game';
+import type { EditPiece } from '../core/game/edit';
 import { Board, CHESSGROUND } from './board';
-import type { BoardView } from './board-config';
+import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from './board-config';
+import type { BoardView, SquareEdit } from './board-config';
 
 const PROMOTION_MOVES: readonly string[] = ['h4', 'g5', 'hxg5', 'h6', 'gxh6', 'Bg7', 'hxg7', 'Nf6'];
 
 interface FakeApi {
   readonly set: Mock<(config: Config) => void>;
   readonly destroy: Mock<() => void>;
+  readonly cancelMove: Mock<() => void>;
   readonly state: { selected: Key | undefined };
 }
 
@@ -24,6 +27,7 @@ interface Harness {
   readonly configs: Config[];
   readonly elements: HTMLElement[];
   readonly moves: MoveInput[];
+  readonly edits: SquareEdit[];
 }
 
 function viewOf(record: GameRecord): BoardView {
@@ -36,6 +40,7 @@ function viewOf(record: GameRecord): BoardView {
     legalMoves: position.legalMoves,
     lastMove: position.lastMove,
     inCheck: position.inCheck,
+    paused: false,
   };
 }
 
@@ -53,10 +58,15 @@ function boardElement(): HTMLElement {
   return board;
 }
 
-function setup(view: BoardView, matchMedia: Window['matchMedia'] | undefined = undefined): Harness {
+function setup(
+  view: BoardView,
+  matchMedia: Window['matchMedia'] | undefined = undefined,
+  debug: boolean = false,
+): Harness {
   const api: FakeApi = {
     set: vi.fn<(config: Config) => void>(),
     destroy: vi.fn<() => void>(),
+    cancelMove: vi.fn<() => void>(),
     state: { selected: undefined },
   };
   const configs: Config[] = [];
@@ -82,9 +92,14 @@ function setup(view: BoardView, matchMedia: Window['matchMedia'] | undefined = u
   fixture.componentInstance.moved.subscribe((move: MoveInput): void => {
     moves.push(move);
   });
+  const edits: SquareEdit[] = [];
+  fixture.componentInstance.edited.subscribe((edit: SquareEdit): void => {
+    edits.push(edit);
+  });
   fixture.componentRef.setInput('view', view);
+  fixture.componentRef.setInput('debug', debug);
   fixture.detectChanges();
-  return { fixture, api, configs, elements, moves };
+  return { fixture, api, configs, elements, moves, edits };
 }
 
 function userMove(harness: Harness, from: Key, to: Key): void {
@@ -105,24 +120,63 @@ function hold(harness: Harness, square: Square): void {
   select(square);
 }
 
-function pointer(
-  harness: Harness,
-  type: 'pointermove' | 'pointerleave' | 'pointerup',
-  square: Square,
-  orientation: Color = 'w',
-  pointerType: string = 'mouse',
-): void {
+type PointerType = 'pointerdown' | 'pointermove' | 'pointerleave' | 'pointerup' | 'pointercancel';
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+function centerOf(square: Square, orientation: Color = 'w'): Point {
   const file: number = FILES.indexOf(square[0]);
   const rank: number = Number(square[1]) - 1;
   const column: number = orientation === 'w' ? file : 7 - file;
   const row: number = orientation === 'w' ? 7 - rank : rank;
+  return { x: (column + 0.5) * SQUARE_PX, y: (row + 0.5) * SQUARE_PX };
+}
+
+function pointerAt(harness: Harness, type: PointerType, point: Point, pointerType: string): void {
   harness.elements[0].dispatchEvent(
-    new PointerEvent(type, {
-      pointerType,
-      clientX: (column + 0.5) * SQUARE_PX,
-      clientY: (row + 0.5) * SQUARE_PX,
-    }),
+    new PointerEvent(type, { pointerType, clientX: point.x, clientY: point.y }),
   );
+}
+
+function pointer(
+  harness: Harness,
+  type: PointerType,
+  square: Square,
+  orientation: Color = 'w',
+  pointerType: string = 'mouse',
+): void {
+  pointerAt(harness, type, centerOf(square, orientation), pointerType);
+}
+
+function contextMenu(harness: Harness, square: Square, orientation: Color = 'w'): MouseEvent {
+  const point: Point = centerOf(square, orientation);
+  const event: MouseEvent = new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+    clientX: point.x,
+    clientY: point.y,
+  });
+  harness.elements[0].dispatchEvent(event);
+  harness.fixture.detectChanges();
+  return event;
+}
+
+function editMenus(fixture: ComponentFixture<Board>): HTMLElement[] {
+  return Array.from(fixture.nativeElement.querySelectorAll('app-edit-menu'));
+}
+
+function pick(fixture: ComponentFixture<Board>, testId: string): void {
+  const entry: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+    `[data-testid="${testId}"]`,
+  );
+  if (entry === null) {
+    throw new Error(`No menu entry ${testId}`);
+  }
+  entry.click();
+  fixture.detectChanges();
 }
 
 function customOf(api: FakeApi): Map<Key, string> {
@@ -541,6 +595,221 @@ describe('Board', () => {
       vi.runAllTimers();
 
       expect(customOf(harness.api).get('f6')).toBe('preview');
+    });
+  });
+  describe('debug mode', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      document.body.innerHTML = '';
+    });
+
+    function pausedView(): BoardView {
+      return { ...viewOf(recordOf(['e4', 'd5'])), movableColor: null, paused: true };
+    }
+
+    function longPress(harness: Harness, square: Square): void {
+      pointer(harness, 'pointerdown', square, 'w', 'touch');
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      harness.fixture.detectChanges();
+    }
+
+    it('should not prevent the context menu when debug mode is off', () => {
+      const harness: Harness = setup(viewOf(recordOf([])));
+
+      const event: MouseEvent = contextMenu(harness, 'e4');
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+    });
+
+    it('should not open a menu on a long press when debug mode is off', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])));
+
+      longPress(harness, 'e2');
+
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+      expect(harness.api.cancelMove).not.toHaveBeenCalled();
+    });
+
+    it('should open the edit menu for the right-clicked square when debug mode is on', () => {
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+
+      const event: MouseEvent = contextMenu(harness, 'e4');
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(
+        editMenus(harness.fixture).map((menu: HTMLElement) => menu.getAttribute('aria-label')),
+      ).toEqual(['Edit square e4']);
+    });
+
+    it('should open the edit menu for the right-clicked square when black is at the bottom', () => {
+      const view: BoardView = { ...viewOf(recordOf([])), orientation: 'b' };
+      const harness: Harness = setup(view, undefined, true);
+
+      contextMenu(harness, 'c7', 'b');
+
+      expect(editMenus(harness.fixture)[0].getAttribute('aria-label')).toBe('Edit square c7');
+    });
+
+    it('should emit the chosen piece when a menu entry is picked', () => {
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      contextMenu(harness, 'd8');
+      pick(harness.fixture, 'edit-empty');
+      contextMenu(harness, 'e4');
+
+      pick(harness.fixture, 'edit-b-q');
+
+      const expected: readonly SquareEdit[] = [
+        { square: 'd8', piece: null },
+        { square: 'e4', piece: { color: 'b', type: 'q' } satisfies EditPiece },
+      ];
+      expect(harness.edits).toEqual(expected);
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+    });
+
+    it('should open the menu for the pressed square when a touch is held long enough', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+
+      longPress(harness, 'g1');
+
+      expect(editMenus(harness.fixture)[0].getAttribute('aria-label')).toBe('Edit square g1');
+    });
+
+    it('should release the pressed piece when a long press opens the menu', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      harness.api.set.mockClear();
+
+      longPress(harness, 'g1');
+
+      expect(harness.api.cancelMove).toHaveBeenCalledTimes(1);
+      expect(lastSetConfig(harness.api)).toHaveProperty('selected', undefined);
+    });
+
+    it('should not open the menu when the touch ends before the long press', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      pointer(harness, 'pointerdown', 'g1', 'w', 'touch');
+
+      pointer(harness, 'pointerup', 'g1', 'w', 'touch');
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      harness.fixture.detectChanges();
+
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+    });
+
+    it('should open one menu when a long press is followed by a context menu event', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      longPress(harness, 'g1');
+
+      const event: MouseEvent = contextMenu(harness, 'g1');
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(editMenus(harness.fixture)).toHaveLength(1);
+      expect(harness.api.cancelMove).toHaveBeenCalledTimes(1);
+    });
+
+    it('should open one menu when a context menu event comes before the long press fires', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      pointer(harness, 'pointerdown', 'g1', 'w', 'touch');
+      contextMenu(harness, 'g1');
+
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      harness.fixture.detectChanges();
+
+      expect(editMenus(harness.fixture)).toHaveLength(1);
+      expect(harness.api.cancelMove).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not open the menu when the finger moves during a long press', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      const start: Point = centerOf('g1');
+      pointerAt(harness, 'pointerdown', start, 'touch');
+
+      pointerAt(
+        harness,
+        'pointermove',
+        { x: start.x + LONG_PRESS_SLOP_PX + 1, y: start.y },
+        'touch',
+      );
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      harness.fixture.detectChanges();
+
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+    });
+
+    it('should still open the menu when the finger moves within the slop', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      const start: Point = centerOf('g1');
+      pointerAt(harness, 'pointerdown', start, 'touch');
+
+      pointerAt(harness, 'pointermove', { x: start.x + LONG_PRESS_SLOP_PX, y: start.y }, 'touch');
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      harness.fixture.detectChanges();
+
+      expect(editMenus(harness.fixture)).toHaveLength(1);
+    });
+
+    it('should close the menu on Escape', () => {
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      contextMenu(harness, 'e4');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      harness.fixture.detectChanges();
+
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+      expect(harness.edits).toEqual([]);
+    });
+
+    it('should close the menu when debug mode is switched off', () => {
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      contextMenu(harness, 'e4');
+
+      harness.fixture.componentRef.setInput('debug', false);
+      harness.fixture.detectChanges();
+
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+    });
+
+    it('should close the promotion picker as a cancel when the menu opens', () => {
+      const view: BoardView = viewOf(recordOf(PROMOTION_MOVES));
+      const harness: Harness = setup(view, undefined, true);
+      userMove(harness, 'g7', 'g8');
+
+      contextMenu(harness, 'a1');
+
+      expect(harness.moves).toEqual([]);
+      expect(buttonNamed(harness.fixture, 'Empty')).toBeDefined();
+      expect(() => buttonNamed(harness.fixture, 'Cancel')).toThrow();
+      expect(lastSetConfig(harness.api).movable?.color).toBe('white');
+    });
+
+    it('should clear the hint marks when the menu opens', () => {
+      const harness: Harness = setup(viewOf(recordOf(['e4', 'd5'])), undefined, true);
+      hold(harness, 'f1');
+
+      contextMenu(harness, 'a1');
+
+      expect(customOf(harness.api).size).toBe(0);
+    });
+
+    it('should compute no hints when the view is paused', () => {
+      const harness: Harness = setup(pausedView(), undefined, true);
+
+      pointer(harness, 'pointermove', 'g8');
+      hold(harness, 'f1');
+      pointer(harness, 'pointermove', 'c4');
+
+      const marked: number[] = harness.api.set.mock.calls.map(
+        ([config]: [Config]): number => config.highlight?.custom?.size ?? 0,
+      );
+      expect(marked.every((size: number): boolean => size === 0)).toBe(true);
     });
   });
 });

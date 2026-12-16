@@ -1,6 +1,7 @@
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
 import type { Color, Square } from 'chess.js';
+import type { EditPiece } from '../core/game/edit';
 import type { MoveInput, PromotionPiece } from '../core/game/game';
 import { previewMoves } from '../core/game/hints';
 
@@ -12,7 +13,22 @@ export interface BoardView {
   readonly legalMoves: readonly MoveInput[];
   readonly lastMove: readonly [Square, Square] | null;
   readonly inCheck: boolean;
+  readonly paused: boolean;
 }
+
+export interface SquareEdit {
+  readonly square: Square;
+  readonly piece: EditPiece;
+}
+
+export interface MenuAnchor {
+  readonly x: number;
+  readonly below: boolean;
+  readonly y: number;
+}
+
+export const LONG_PRESS_MS: number = 500;
+export const LONG_PRESS_SLOP_PX: number = 10;
 
 export interface HintState {
   readonly risky: readonly Square[];
@@ -111,6 +127,21 @@ export function squareAt(
   const file: number = orientation === 'w' ? column : BOARD_SQUARES - 1 - column;
   const rank: number = orientation === 'w' ? BOARD_SQUARES - row : row + 1;
   return `${FILES[file]}${rank}` as Square;
+}
+
+const SQUARE_PERCENT: number = 100 / BOARD_SQUARES;
+
+export function menuAnchor(square: Square, orientation: Color): MenuAnchor {
+  const file: number = FILES.indexOf(square[0]);
+  const rank: number = Number(square[1]) - 1;
+  const column: number = orientation === 'w' ? file : BOARD_SQUARES - 1 - file;
+  const row: number = orientation === 'w' ? BOARD_SQUARES - 1 - rank : rank;
+  const below: boolean = row < BOARD_SQUARES / 2;
+  return {
+    x: (column + 0.5) * SQUARE_PERCENT,
+    below,
+    y: (below ? row + 1 : BOARD_SQUARES - row) * SQUARE_PERCENT,
+  };
 }
 
 function occupiedSquares(fen: string): ReadonlySet<Square> {
