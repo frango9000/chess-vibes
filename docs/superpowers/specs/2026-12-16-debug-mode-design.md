@@ -85,6 +85,10 @@ stands on any square, then keep playing from the edited board.
   playable positions are given to chess.js.
 - **Saved games from before this change** (with `sanMoves`) load as one segment from the standard
   position. A saved record that does not load is treated as no game, as today.
+- **Saved settings from before this change** (no `debugMode` field) load with debug mode off and
+  every other setting kept; today's loader rejects a settings object with a missing field, so it
+  must accept this one. Storage drops any entry whose `version` differs, so if the version changes,
+  the loader must convert version-1 settings and games instead of discarding them.
 - **Resign** still ends the game; editing a resigned game continues it if the board is playable
   (goal 4).
 - **Captured pieces** (shown beside the players) count only real captures made by moves; pieces
@@ -113,8 +117,9 @@ Calls made after the builder check (the owner may overrule any):
 - The menu's exact look and placement (it must stay on screen near the square, close on Escape and
   on a click or tap outside, and be usable on a 320 px wide phone).
 - The long-press duration (about half a second) and how it avoids starting a drag or a move;
-  moving the finger cancels it.
+  moving the finger cancels it. Chrome on Android also fires `contextmenu` on a long-press, so the
+  menu must open once, not twice, whichever fires first.
 - The wording of each problem in the banner, and where the banner and tag sit.
-- Whether the storage version changes for the new record shape.
+- Whether the storage version changes for the new record shape (within the rule above).
 - Testing as for the rest of the app: unit tests for the rules and storage, component tests, and
   e2e for right-click editing, long-press on the touch project, the paused banner and reload.
