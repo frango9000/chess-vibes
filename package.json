@@ -9,7 +9,9 @@
     "test": "ng test --watch=false",
     "lint": "ng lint",
     "test:coverage": "ng test --watch=false --coverage --coverage-reporters text",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "tune": "tsx tools/tune/tune.ts",
+    "tune:check": "tsc -p tools/tsconfig.json"
   },
   "private": true,
   "packageManager": "yarn@1.22.22",
@@ -36,11 +38,13 @@
     "@angular/compiler-cli": "^22.3.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.66.0",
+    "@types/node": "24.19.5",
     "@vitest/coverage-v8": "^5.1.2",
     "angular-eslint": "22.8.0",
     "eslint": "^10.14.0",
     "jsdom": "^31.0.0",
     "prettier": "^3.8.1",
+    "tsx": "4.23.16",
     "typescript": "~6.0.2",
     "typescript-eslint": "8.72.2",
     "vitest": "^5.0.0"

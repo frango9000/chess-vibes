@@ -43,6 +43,12 @@ describe('LEVELS', () => {
     expect(maximum.skillLevel).toBe(20);
   });
 
+  it('should have a weak move chance above zero exactly when the weak move kind is not none', () => {
+    LEVELS.forEach((level: Level): void => {
+      expect(level.weakMoveChance > 0).toBe(level.weakMoveKind !== 'none');
+    });
+  });
+
   it('should give every level a search limit when it is listed', () => {
     LEVELS.forEach((level: Level): void => {
       const { depth, moveTimeMs }: Level['limit'] = level.limit;
