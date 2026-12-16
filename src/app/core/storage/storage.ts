@@ -103,7 +103,8 @@ function toSettings(data: unknown): Settings | null {
     return null;
   }
   const { soundOn, boardFlipped, lastLevelId, lastColorChoice } = data;
-  const debugMode: unknown = data['debugMode'] ?? DEFAULT_SETTINGS.debugMode;
+  const debugMode: unknown =
+    data['debugMode'] === undefined ? DEFAULT_SETTINGS.debugMode : data['debugMode'];
   if (
     typeof soundOn !== 'boolean' ||
     typeof boardFlipped !== 'boolean' ||

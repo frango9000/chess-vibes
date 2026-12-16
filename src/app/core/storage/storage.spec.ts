@@ -184,6 +184,15 @@ describe('settings storage', () => {
     expect(settings).toEqual(DEFAULT_SETTINGS);
   });
 
+  it('should reject saved settings when debugMode is null', () => {
+    const store: MemoryStore = new MemoryStore();
+    store.setItem(SETTINGS_KEY, entry({ ...SETTINGS, debugMode: null }));
+
+    const settings: Settings = loadSettings(store);
+
+    expect(settings).toEqual(DEFAULT_SETTINGS);
+  });
+
   it('should load old settings with debug mode off when debugMode is missing', () => {
     const store: MemoryStore = new MemoryStore();
     const old: Omit<Settings, 'debugMode'> = {
