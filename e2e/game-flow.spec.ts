@@ -19,16 +19,19 @@ test("should show the computer's reply when the player moves on level 1", async 
   await expect(moveCells(page)).toHaveCount(2, { timeout: REPLY_TIMEOUT_MS });
 });
 
-test('should remove both moves when take back is used', async ({ page }) => {
+test('should remove only the last two moves when take back is used', async ({ page }) => {
   await startGame(page, 'w', 1);
   await movePiece(page, 'e2', 'e4', 'w');
   await expect(moveCells(page)).toHaveCount(2, { timeout: REPLY_TIMEOUT_MS });
+  await movePiece(page, 'g1', 'f3', 'w');
+  await expect(moveCells(page)).toHaveCount(4, { timeout: REPLY_TIMEOUT_MS });
   await expect(page.getByTestId('take-back')).toBeEnabled();
 
   await page.getByTestId('take-back').click();
 
-  await expect(moveCells(page)).toHaveCount(0);
-  await expect(page.getByTestId('take-back')).toBeDisabled();
+  await expect(moveCells(page)).toHaveCount(2);
+  await expect(moveCells(page).first()).toHaveText('e4');
+  await expect(page.getByTestId('take-back')).toBeEnabled();
 });
 
 test('should restore the game when the page is reloaded', async ({ page }) => {
@@ -46,9 +49,13 @@ test('should restore the game when the page is reloaded', async ({ page }) => {
 
 test('should let the computer move first when the player is black', async ({ page }) => {
   await startGame(page, 'b', 1);
-
   await expect(moveCells(page)).toHaveCount(1, { timeout: REPLY_TIMEOUT_MS });
   await expect(page.getByTestId('player-strip')).toContainText('your move');
+
+  await movePiece(page, 'g8', 'f6', 'b');
+
+  await expect(moveCells(page).nth(1)).toHaveText('Nf6');
+  await expect(moveCells(page)).toHaveCount(3, { timeout: REPLY_TIMEOUT_MS });
 });
 
 test('should show the result when the player resigns', async ({ page }) => {

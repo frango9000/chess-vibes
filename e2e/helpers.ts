@@ -20,7 +20,7 @@ const FILES: string = 'abcdefgh';
 const BOARD_SIZE: number = 8;
 const SQUARE_PATTERN: RegExp = /^[a-h][1-8]$/;
 
-export const REPLY_TIMEOUT_MS = 10_000;
+export const REPLY_TIMEOUT_MS: number = 10_000;
 
 function collectConsoleErrors(page: Page): string[] {
   const errors: string[] = [];
