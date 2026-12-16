@@ -14,7 +14,7 @@ import { Board } from '../board/board';
 import type { BoardView } from '../board/board-config';
 import { LEVELS } from '../core/difficulty/levels';
 import type { Level } from '../core/difficulty/levels';
-import { takeBack } from '../core/game/game';
+import { allMoves, takeBack } from '../core/game/game';
 import type { GameRecord, MoveInput, Outcome, Position } from '../core/game/game';
 import { ConfirmDialog } from './confirm-dialog';
 import { Controls } from './controls';
@@ -96,9 +96,10 @@ export class Play {
     };
   });
 
-  protected readonly moves: Signal<readonly string[]> = computed(
-    (): readonly string[] => this.store.record()?.sanMoves ?? NO_MOVES,
-  );
+  protected readonly moves: Signal<readonly string[]> = computed((): readonly string[] => {
+    const record: GameRecord | null = this.store.record();
+    return record === null ? NO_MOVES : allMoves(record);
+  });
 
   protected readonly playing: Signal<boolean> = computed(
     (): boolean => this.store.position()?.outcome.kind === 'playing',

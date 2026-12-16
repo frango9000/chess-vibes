@@ -1,3 +1,4 @@
+import { allMoves } from '../core/game/game';
 import type { GameRecord, Position } from '../core/game/game';
 import type { SoundKind } from './sound';
 
@@ -21,8 +22,8 @@ export function soundForChange(previous: Snapshot | null, current: Snapshot): So
   if (gameEnded(previous, current)) {
     return 'game-over';
   }
-  const moves: readonly string[] = current.record.sanMoves;
-  if (moves.length <= previous.record.sanMoves.length) {
+  const moves: readonly string[] = allMoves(current.record);
+  if (moves.length <= allMoves(previous.record).length) {
     return null;
   }
   if (moves[moves.length - 1].includes('x')) {

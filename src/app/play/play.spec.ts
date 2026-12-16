@@ -9,7 +9,7 @@ import { Board, CHESSGROUND } from '../board/board';
 import type { BoardView } from '../board/board-config';
 import { EngineError } from '../core/engine/uci-client';
 import type { SearchResult } from '../core/engine/uci-client';
-import { fromUci, newGame } from '../core/game/game';
+import { START_FEN, allMoves, fromUci, newGame } from '../core/game/game';
 import type { GameRecord, MoveInput } from '../core/game/game';
 import { saveGame, saveSettings } from '../core/storage/storage';
 import type { KeyValueStore, Settings } from '../core/storage/storage';
@@ -74,7 +74,7 @@ function recordOf(
   sanMoves: readonly string[],
   levelId: number = 3,
 ): GameRecord {
-  return { ...newGame(playerColor, levelId), sanMoves };
+  return { ...newGame(playerColor, levelId), segments: [{ startFen: START_FEN, sanMoves }] };
 }
 
 function setup(
@@ -374,7 +374,7 @@ describe('Play', () => {
     click(harness, 'cancel');
 
     expect(dialog(harness, 'new-game-dialog').open).toBe(false);
-    expect(harness.store.record()?.sanMoves).toEqual(['e4', 'e5']);
+    expect(allMoves(harness.store.record() as GameRecord)).toEqual(['e4', 'e5']);
   });
 
   it('should skip the confirmation when new game is clicked after the game ended', () => {
@@ -726,7 +726,9 @@ describe('Play', () => {
   it('should show captured pieces as piece images rather than text glyphs when a piece was taken', () => {
     const harness: Harness = setup(recordOf('w', ['e4', 'd5', 'exd5']));
 
-    const piece: HTMLElement = element(harness, 'player-strip').querySelector('.piece') as HTMLElement;
+    const piece: HTMLElement = element(harness, 'player-strip').querySelector(
+      '.piece',
+    ) as HTMLElement;
 
     expect(piece.tagName.toLowerCase()).toBe('piece');
     expect(Array.from(piece.classList)).toEqual(expect.arrayContaining(['pawn', 'black']));

@@ -5,7 +5,7 @@ import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
 import type { Color, Square } from 'chess.js';
 import type { Mock } from 'vitest';
-import { newGame, playMove, positionOf } from '../core/game/game';
+import { START_FEN, newGame, playMove, positionOf } from '../core/game/game';
 import type { GameRecord, MoveInput, Position } from '../core/game/game';
 import { Board, CHESSGROUND } from './board';
 import type { BoardView } from './board-config';
@@ -40,7 +40,7 @@ function viewOf(record: GameRecord): BoardView {
 }
 
 function recordOf(sanMoves: readonly string[]): GameRecord {
-  return { ...newGame('w', 3), sanMoves };
+  return { ...newGame('w', 3), segments: [{ startFen: START_FEN, sanMoves }] };
 }
 
 const BOARD_SIZE_PX: number = 400;

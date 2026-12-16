@@ -1,4 +1,4 @@
-import { fromUci, newGame, positionOf, toUci } from '../game/game';
+import { allMoves, fromUci, newGame, positionOf, toUci } from '../game/game';
 import type { GameRecord, MoveInput } from '../game/game';
 import {
   LEAD_PLIES,
@@ -21,9 +21,9 @@ const ONLY_DEFENDED_CAPTURE_FEN: string = 'qr6/7k/8/8/R7/8/8/6K1 w - - 0 1';
 
 function scripted(moves: readonly string[]): Mover {
   return (record: GameRecord): Promise<MoveInput> => {
-    const uci: string | undefined = moves[Math.floor(record.sanMoves.length / 2)];
+    const uci: string | undefined = moves[Math.floor(allMoves(record).length / 2)];
     if (uci === undefined) {
-      return Promise.reject(new Error(`script ran out at ply ${record.sanMoves.length}`));
+      return Promise.reject(new Error(`script ran out at ply ${allMoves(record).length}`));
     }
     return Promise.resolve(fromUci(uci));
   };
@@ -39,18 +39,18 @@ function counting(inner: Mover, calls: { count: number }): Mover {
 function foolsMateMover(record: GameRecord): Promise<MoveInput> {
   const whiteMoves: readonly string[] = ['f2f3', 'g2g4'];
   const blackMoves: readonly string[] = ['e7e5', 'd8h4'];
-  const ply: number = record.sanMoves.length;
+  const ply: number = allMoves(record).length;
   const script: readonly string[] = ply % 2 === 0 ? whiteMoves : blackMoves;
   return Promise.resolve(fromUci(script[Math.floor(ply / 2)]));
 }
 
 function shuffler(out: string, back: string): Mover {
   return (record: GameRecord): Promise<MoveInput> =>
-    Promise.resolve(fromUci(Math.floor(record.sanMoves.length / 2) % 2 === 0 ? out : back));
+    Promise.resolve(fromUci(Math.floor(allMoves(record).length / 2) % 2 === 0 ? out : back));
 }
 
 function knightShuffler(record: GameRecord): Promise<MoveInput> {
-  const ply: number = record.sanMoves.length;
+  const ply: number = allMoves(record).length;
   const [out, back]: readonly string[] = ply % 2 === 0 ? ['g1f3', 'f3g1'] : ['g8f6', 'f6g8'];
   return Promise.resolve(fromUci(Math.floor(ply / 2) % 2 === 0 ? out : back));
 }

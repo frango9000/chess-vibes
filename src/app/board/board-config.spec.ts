@@ -3,7 +3,7 @@ import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
 import type { Square } from 'chess.js';
-import { newGame, playMove, positionOf } from '../core/game/game';
+import { START_FEN, newGame, playMove, positionOf } from '../core/game/game';
 import type { GameRecord, MoveInput, Position, PromotionPiece } from '../core/game/game';
 import {
   NO_HINTS,
@@ -37,7 +37,10 @@ function startPosition(): Position {
 }
 
 function promotionPosition(): Position {
-  const record: GameRecord = { ...newGame('w', 3), sanMoves: PROMOTION_MOVES };
+  const record: GameRecord = {
+    ...newGame('w', 3),
+    segments: [{ startFen: START_FEN, sanMoves: PROMOTION_MOVES }],
+  };
   return positionOf(record);
 }
 
@@ -216,7 +219,10 @@ describe('board config', () => {
     });
 
     it('should flag the occupied squares as captures when the previewed piece can capture', () => {
-      const afterE4D5: string = positionOf({ ...newGame('w', 3), sanMoves: ['e4', 'd5'] }).fen;
+      const afterE4D5: string = positionOf({
+        ...newGame('w', 3),
+        segments: [{ startFen: START_FEN, sanMoves: ['e4', 'd5'] }],
+      }).fen;
 
       const hints: HintState = hintsFor(afterE4D5, null, new Map(), 'e4');
 
@@ -371,7 +377,10 @@ describe('board config', () => {
       move: MoveInput,
       visuallyMoved: readonly [Key, Key],
     ): void {
-      const before: GameRecord = { ...newGame('w', 3), sanMoves };
+      const before: GameRecord = {
+        ...newGame('w', 3),
+        segments: [{ startFen: START_FEN, sanMoves }],
+      };
       const beforeView: BoardView = viewOf(positionOf(before));
       const afterView: BoardView = viewOf(positionOf(playMove(before, move)));
       const api: Api = Chessground(

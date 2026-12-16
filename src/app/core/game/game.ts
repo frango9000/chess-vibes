@@ -9,10 +9,17 @@ export interface MoveInput {
   readonly promotion?: PromotionPiece;
 }
 
+export const START_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+export interface Segment {
+  readonly startFen: string;
+  readonly sanMoves: readonly string[];
+}
+
 export interface GameRecord {
   readonly playerColor: Color;
   readonly levelId: number;
-  readonly sanMoves: readonly string[];
+  readonly segments: readonly Segment[];
   readonly resigned: boolean;
 }
 
@@ -53,12 +60,24 @@ function resigningColor(record: GameRecord): Color | null {
   return record.resigned ? record.playerColor : null;
 }
 
-function replay(record: GameRecord): Chess {
-  const chess: Chess = new Chess();
-  record.sanMoves.forEach((san: string): void => {
+function replaySegment(segment: Segment): Chess {
+  const chess: Chess = new Chess(segment.startFen);
+  segment.sanMoves.forEach((san: string): void => {
     chess.move(san);
   });
   return chess;
+}
+
+function replayAll(record: GameRecord): readonly Chess[] {
+  return record.segments.map(replaySegment);
+}
+
+function lastSegment(record: GameRecord): Segment {
+  return record.segments[record.segments.length - 1] as Segment;
+}
+
+function withLastSegment(record: GameRecord, segment: Segment): GameRecord {
+  return { ...record, segments: [...record.segments.slice(0, -1), segment] };
 }
 
 function toMoveInput(move: Move): MoveInput {
@@ -79,7 +98,16 @@ function capturedPieces(history: readonly Move[]): Position['capturedBy'] {
 }
 
 export function newGame(playerColor: Color, levelId: number): GameRecord {
-  return { playerColor, levelId, sanMoves: [], resigned: false };
+  return {
+    playerColor,
+    levelId,
+    segments: [{ startFen: START_FEN, sanMoves: [] }],
+    resigned: false,
+  };
+}
+
+export function allMoves(record: GameRecord): readonly string[] {
+  return record.segments.flatMap((segment: Segment): readonly string[] => segment.sanMoves);
 }
 
 export function outcomeOf(chess: Chess, resignedBy: Color | null): Outcome {
@@ -105,9 +133,12 @@ export function outcomeOf(chess: Chess, resignedBy: Color | null): Outcome {
 }
 
 export function positionOf(record: GameRecord): Position {
-  const chess: Chess = replay(record);
-  const history: Move[] = chess.history({ verbose: true });
-  const last: Move | undefined = history.at(-1);
+  const replayed: readonly Chess[] = replayAll(record);
+  const chess: Chess = replayed[replayed.length - 1] as Chess;
+  const history: Move[] = replayed.flatMap((segment: Chess): Move[] =>
+    segment.history({ verbose: true }),
+  );
+  const last: Move | undefined = chess.history({ verbose: true }).at(-1);
   const outcome: Outcome = outcomeOf(chess, resigningColor(record));
 
   return {
@@ -122,14 +153,15 @@ export function positionOf(record: GameRecord): Position {
 }
 
 export function playMove(record: GameRecord, move: MoveInput): GameRecord {
-  const chess: Chess = replay(record);
+  const segment: Segment = lastSegment(record);
+  const chess: Chess = replaySegment(segment);
   const outcome: Outcome = outcomeOf(chess, resigningColor(record));
   if (outcome.kind !== 'playing') {
     throw new IllegalMoveError(`The game is over: ${outcome.kind}`);
   }
   try {
     const played: Move = chess.move({ from: move.from, to: move.to, promotion: move.promotion });
-    return { ...record, sanMoves: [...record.sanMoves, played.san] };
+    return withLastSegment(record, { ...segment, sanMoves: [...segment.sanMoves, played.san] });
   } catch (error: unknown) {
     const reason: string = error instanceof Error ? error.message : 'unknown error';
     throw new IllegalMoveError(`Illegal move ${toUci(move)}: ${reason}`);
@@ -137,13 +169,18 @@ export function playMove(record: GameRecord, move: MoveInput): GameRecord {
 }
 
 export function takeBack(record: GameRecord): GameRecord {
-  const playerParity: number = record.playerColor === 'w' ? 0 : 1;
-  const lastPly: number = record.sanMoves.length - 1;
+  const segment: Segment = lastSegment(record);
+  const startTurn: string | undefined = segment.startFen.split(' ')[1];
+  const playerParity: number = startTurn === record.playerColor ? 0 : 1;
+  const lastPly: number = segment.sanMoves.length - 1;
   const lastPlayerPly: number = lastPly % 2 === playerParity ? lastPly : lastPly - 1;
   if (lastPlayerPly < 0) {
     return record;
   }
-  return { ...record, sanMoves: record.sanMoves.slice(0, lastPlayerPly), resigned: false };
+  return {
+    ...withLastSegment(record, { ...segment, sanMoves: segment.sanMoves.slice(0, lastPlayerPly) }),
+    resigned: false,
+  };
 }
 
 export function resign(record: GameRecord): GameRecord {

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import type { Mock } from 'vitest';
 import { EngineError, SearchCancelledError } from '../core/engine/uci-client';
 import type { SearchRequest, SearchResult } from '../core/engine/uci-client';
-import { fromUci, positionOf } from '../core/game/game';
+import { START_FEN, allMoves, fromUci, positionOf } from '../core/game/game';
 import type { GameRecord, MoveInput } from '../core/game/game';
 import { loadGame, loadSettings, saveGame, saveSettings } from '../core/storage/storage';
 import type { KeyValueStore, Settings } from '../core/storage/storage';
@@ -60,7 +60,6 @@ class FakeGateway implements EngineGateway {
 }
 
 const FOOLS_MATE_BEFORE_MATE: readonly string[] = ['f3', 'e5', 'g4'];
-const START_FEN: string = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const E2E4: MoveInput = fromUci('e2e4');
 const SECOND_BEST_ROLL: number = 0.99;
 
@@ -83,8 +82,16 @@ function setup(rolls: readonly number[] = [], storage: MemoryStore = new MemoryS
   return { store: TestBed.inject(PlayStore), gateway, storage };
 }
 
-function seedGame(storage: MemoryStore, record: GameRecord): void {
-  saveGame(storage, record);
+interface SeededGame {
+  readonly playerColor: GameRecord['playerColor'];
+  readonly levelId: number;
+  readonly sanMoves: readonly string[];
+  readonly resigned: boolean;
+}
+
+function seedGame(storage: MemoryStore, game: SeededGame): void {
+  const { sanMoves: moves, ...rest }: SeededGame = game;
+  saveGame(storage, { ...rest, segments: [{ startFen: START_FEN, sanMoves: moves }] });
 }
 
 async function playFoolsMate(store: PlayStore, gateway: FakeGateway): Promise<void> {
@@ -97,8 +104,12 @@ async function playFoolsMate(store: PlayStore, gateway: FakeGateway): Promise<vo
   await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
 }
 
+function movesOf(record: GameRecord | null): readonly string[] | undefined {
+  return record === null ? undefined : allMoves(record);
+}
+
 function sanMoves(store: PlayStore): readonly string[] | undefined {
-  return store.record()?.sanMoves;
+  return movesOf(store.record());
 }
 
 describe('PlayStore', () => {
@@ -130,7 +141,7 @@ describe('PlayStore', () => {
     store.playerMove(E2E4);
 
     expect(sanMoves(store)).toEqual(['e4']);
-    expect(loadGame(storage)?.sanMoves).toEqual(['e4']);
+    expect(movesOf(loadGame(storage))).toEqual(['e4']);
   });
 
   it('should be thinking when the player has moved and the computer has not answered', () => {
@@ -198,7 +209,7 @@ describe('PlayStore', () => {
     gateway.answer(0, 'e7e5');
     await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
 
-    expect(loadGame(storage)?.sanMoves).toEqual(['e4', 'e5']);
+    expect(movesOf(loadGame(storage))).toEqual(['e4', 'e5']);
   });
 
   it('should let the computer move first when the player is black', () => {
@@ -261,7 +272,7 @@ describe('PlayStore', () => {
     await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
 
     expect(sanMoves(store)).toEqual(['d4']);
-    expect(loadGame(storage)?.sanMoves).toEqual(['d4']);
+    expect(movesOf(loadGame(storage))).toEqual(['d4']);
   });
 
   it('should not ask the engine when a restored game has the player to move', () => {
@@ -271,7 +282,7 @@ describe('PlayStore', () => {
 
     store.restore();
 
-    expect(store.record()?.sanMoves).toEqual([]);
+    expect(sanMoves(store)).toEqual([]);
     expect(store.thinking()).toBe(false);
     expect(gateway.searches).toHaveLength(0);
   });

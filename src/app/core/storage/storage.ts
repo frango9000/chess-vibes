@@ -1,8 +1,8 @@
 import type { Color } from 'chess.js';
 import { LEVELS } from '../difficulty/levels';
 import type { Level } from '../difficulty/levels';
-import { positionOf } from '../game/game';
-import type { GameRecord } from '../game/game';
+import { START_FEN, positionOf } from '../game/game';
+import type { GameRecord, Segment } from '../game/game';
 
 export type ColorChoice = 'w' | 'b' | 'random';
 
@@ -120,20 +120,45 @@ function replays(record: GameRecord): boolean {
   }
 }
 
+function toSegment(value: unknown): Segment | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { startFen, sanMoves } = value;
+  return typeof startFen === 'string' && isStringArray(sanMoves)
+    ? { startFen, sanMoves: [...sanMoves] }
+    : null;
+}
+
+function toSegments(data: UnknownRecord): readonly Segment[] | null {
+  const { segments, sanMoves } = data;
+  if (segments === undefined) {
+    return isStringArray(sanMoves) ? [{ startFen: START_FEN, sanMoves: [...sanMoves] }] : null;
+  }
+  if (!Array.isArray(segments) || segments.length === 0) {
+    return null;
+  }
+  const parsed: readonly (Segment | null)[] = segments.map(toSegment);
+  return parsed.every((segment: Segment | null): boolean => segment !== null)
+    ? (parsed as readonly Segment[])
+    : null;
+}
+
 function toGameRecord(data: unknown): GameRecord | null {
   if (!isRecord(data)) {
     return null;
   }
-  const { playerColor, levelId, sanMoves, resigned } = data;
+  const { playerColor, levelId, resigned } = data;
+  const segments: readonly Segment[] | null = toSegments(data);
   if (
     !isColor(playerColor) ||
     !isKnownLevelId(levelId) ||
-    !isStringArray(sanMoves) ||
+    segments === null ||
     typeof resigned !== 'boolean'
   ) {
     return null;
   }
-  const record: GameRecord = { playerColor, levelId, sanMoves: [...sanMoves], resigned };
+  const record: GameRecord = { playerColor, levelId, segments, resigned };
   return replays(record) ? record : null;
 }
 

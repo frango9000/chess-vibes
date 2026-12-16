@@ -2,6 +2,8 @@ import { Chess } from 'chess.js';
 import type { Color, Square } from 'chess.js';
 import {
   IllegalMoveError,
+  START_FEN,
+  allMoves,
   fromUci,
   newGame,
   outcomeOf,
@@ -11,10 +13,19 @@ import {
   takeBack,
   toUci,
 } from './game';
-import type { GameRecord, MoveInput, Outcome, Position, PromotionPiece } from './game';
+import type { GameRecord, MoveInput, Outcome, Position, PromotionPiece, Segment } from './game';
+
+const AFTER_E4_FEN: string = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+const WITHOUT_BLACK_QUEEN_FEN: string =
+  'rnb1kbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+const QUEEN_TRADE_FEN: string = '4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1';
 
 function withSan(sanMoves: readonly string[], playerColor: Color = 'w'): GameRecord {
-  return { ...newGame(playerColor, 3), sanMoves };
+  return { ...newGame(playerColor, 3), segments: [{ startFen: START_FEN, sanMoves }] };
+}
+
+function withSegments(segments: GameRecord['segments'], playerColor: Color = 'w'): GameRecord {
+  return { ...newGame(playerColor, 3), segments };
 }
 
 function chessFrom(sanMoves: readonly string[]): Chess {
@@ -26,7 +37,9 @@ function chessFrom(sanMoves: readonly string[]): Chess {
 }
 
 function movesBetween(position: Position, from: Square, to: Square): readonly MoveInput[] {
-  return position.legalMoves.filter((move: MoveInput): boolean => move.from === from && move.to === to);
+  return position.legalMoves.filter(
+    (move: MoveInput): boolean => move.from === from && move.to === to,
+  );
 }
 
 describe('game rules', () => {
@@ -45,7 +58,42 @@ describe('game rules', () => {
     it('should store the player colour and level when a game is created', () => {
       const record: GameRecord = newGame('b', 7);
 
-      expect(record).toEqual({ playerColor: 'b', levelId: 7, sanMoves: [], resigned: false });
+      expect(record).toEqual({
+        playerColor: 'b',
+        levelId: 7,
+        segments: [{ startFen: START_FEN, sanMoves: [] }],
+        resigned: false,
+      });
+    });
+
+    it('should start a new game with one segment from the standard position when created', () => {
+      const record: GameRecord = newGame('w', 3);
+
+      expect(START_FEN).toBe('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+      expect(record.segments).toEqual([{ startFen: START_FEN, sanMoves: [] }]);
+    });
+
+    it('should replay each segment from its own start when a game has several segments', () => {
+      const record: GameRecord = withSegments([
+        { startFen: START_FEN, sanMoves: ['e4', 'e5'] },
+        { startFen: WITHOUT_BLACK_QUEEN_FEN, sanMoves: ['Nf3'] },
+      ]);
+
+      const position: Position = positionOf(record);
+
+      expect(position.fen).toBe('rnb1kbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2');
+      expect(position.lastMove).toEqual(['g1', 'f3']);
+    });
+
+    it('should count captures from every segment when building the position', () => {
+      const record: GameRecord = withSegments([
+        { startFen: START_FEN, sanMoves: ['e4', 'd5', 'exd5'] },
+        { startFen: QUEEN_TRADE_FEN, sanMoves: ['Qxd5'] },
+      ]);
+
+      const position: Position = positionOf(record);
+
+      expect(position.capturedBy).toEqual({ w: ['p', 'q'], b: [] });
     });
 
     it('should report the last move squares when moves were played', () => {
@@ -69,8 +117,8 @@ describe('game rules', () => {
 
       const next: GameRecord = playMove(record, { from: 'e2', to: 'e4' });
 
-      expect(next.sanMoves).toEqual(['e4']);
-      expect(record.sanMoves).toEqual([]);
+      expect(allMoves(next)).toEqual(['e4']);
+      expect(allMoves(record)).toEqual([]);
       expect(next).not.toBe(record);
     });
 
@@ -103,7 +151,22 @@ describe('game rules', () => {
 
       const next: GameRecord = playMove(record, { from: 'g7', to: 'g8', promotion: 'q' });
 
-      expect(next.sanMoves.at(-1)).toBe('g8=Q+');
+      expect(allMoves(next).at(-1)).toBe('g8=Q+');
+    });
+
+    it('should append to the last segment only when the game has several segments', () => {
+      const record: GameRecord = withSegments([
+        { startFen: START_FEN, sanMoves: ['e4', 'e5'] },
+        { startFen: WITHOUT_BLACK_QUEEN_FEN, sanMoves: [] },
+      ]);
+
+      const next: GameRecord = playMove(record, { from: 'g1', to: 'f3' });
+
+      expect(next.segments.map((segment: Segment): readonly string[] => segment.sanMoves)).toEqual([
+        ['e4', 'e5'],
+        ['Nf3'],
+      ]);
+      expect(record.segments[1]?.sanMoves).toEqual([]);
     });
   });
 
@@ -218,8 +281,8 @@ describe('game rules', () => {
 
       const next: GameRecord = takeBack(record);
 
-      expect(next.sanMoves).toEqual(['e4', 'e5']);
-      expect(record.sanMoves).toHaveLength(4);
+      expect(allMoves(next)).toEqual(['e4', 'e5']);
+      expect(allMoves(record)).toHaveLength(4);
     });
 
     it('should remove one move when the player just gave checkmate', () => {
@@ -227,7 +290,7 @@ describe('game rules', () => {
 
       const next: GameRecord = takeBack(record);
 
-      expect(next.sanMoves).toEqual(['f3', 'e5', 'g4']);
+      expect(allMoves(next)).toEqual(['f3', 'e5', 'g4']);
     });
 
     it('should remove only the player move when the computer has not replied yet', () => {
@@ -235,7 +298,7 @@ describe('game rules', () => {
 
       const next: GameRecord = takeBack(record);
 
-      expect(next.sanMoves).toEqual(['e4', 'e5']);
+      expect(allMoves(next)).toEqual(['e4', 'e5']);
     });
 
     it('should return the same record when the player has not moved yet', () => {
@@ -258,7 +321,57 @@ describe('game rules', () => {
       const next: GameRecord = takeBack(record);
 
       expect(next.resigned).toBe(false);
-      expect(next.sanMoves).toEqual(['e4', 'e5']);
+      expect(allMoves(next)).toEqual(['e4', 'e5']);
+    });
+
+    it("should keep the computer's first move when taking back in a segment that starts with the computer", () => {
+      const record: GameRecord = withSegments(
+        [{ startFen: AFTER_E4_FEN, sanMoves: ['e5', 'Nf3', 'Nc6'] }],
+        'w',
+      );
+
+      const next: GameRecord = takeBack(record);
+      const again: GameRecord = takeBack(next);
+
+      expect(next.segments[0]?.sanMoves).toEqual(['e5']);
+      expect(again).toBe(next);
+    });
+
+    it('should not take back across a segment boundary when the last segment has no moves', () => {
+      const record: GameRecord = withSegments([
+        { startFen: START_FEN, sanMoves: ['e4', 'e5'] },
+        { startFen: WITHOUT_BLACK_QUEEN_FEN, sanMoves: [] },
+      ]);
+
+      const next: GameRecord = takeBack(record);
+
+      expect(next).toBe(record);
+      expect(positionOf(record).lastMove).toBeNull();
+    });
+
+    it('should leave earlier segments untouched when taking back in the last segment', () => {
+      const record: GameRecord = withSegments([
+        { startFen: START_FEN, sanMoves: ['e4', 'e5'] },
+        { startFen: WITHOUT_BLACK_QUEEN_FEN, sanMoves: ['Nf3', 'Nc6'] },
+      ]);
+
+      const next: GameRecord = takeBack(record);
+
+      expect(next.segments.map((segment: Segment): readonly string[] => segment.sanMoves)).toEqual([
+        ['e4', 'e5'],
+        [],
+      ]);
+    });
+  });
+
+  describe('allMoves', () => {
+    it("should list every segment's moves in order when asked for all moves", () => {
+      const record: GameRecord = withSegments([
+        { startFen: START_FEN, sanMoves: ['e4', 'e5'] },
+        { startFen: WITHOUT_BLACK_QUEEN_FEN, sanMoves: ['Nf3', 'Nc6'] },
+      ]);
+
+      expect(allMoves(record)).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
     });
   });
 

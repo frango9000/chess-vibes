@@ -1,4 +1,4 @@
-import { newGame, playMove, positionOf, resign } from '../core/game/game';
+import { START_FEN, newGame, playMove, positionOf, resign } from '../core/game/game';
 import type { GameRecord, MoveInput } from '../core/game/game';
 import { gameEnded, soundForChange } from './play-events';
 import type { Snapshot } from './play-events';
@@ -13,7 +13,7 @@ function played(record: GameRecord, move: MoveInput): GameRecord {
 
 const opening: GameRecord = {
   ...newGame('w', 3),
-  sanMoves: ['e4', 'e5'],
+  segments: [{ startFen: START_FEN, sanMoves: ['e4', 'e5'] }],
 };
 
 describe('soundForChange', () => {
@@ -32,7 +32,7 @@ describe('soundForChange', () => {
   });
 
   it('should return no sound when moves were taken back', () => {
-    const earlier: GameRecord = { ...opening, sanMoves: [] };
+    const earlier: GameRecord = { ...opening, segments: [{ startFen: START_FEN, sanMoves: [] }] };
 
     expect(soundForChange(snapshot(opening), snapshot(earlier))).toBeNull();
   });
@@ -42,8 +42,15 @@ describe('soundForChange', () => {
   });
 
   it('should prefer capture over check when the capture also gives check', () => {
-    const before: GameRecord = { ...newGame('w', 3), sanMoves: ['e4', 'f5', 'Qh5+', 'g6', 'Qxg6+'] };
-    const previous: GameRecord = { ...before, sanMoves: before.sanMoves.slice(0, 4) };
+    const moves: readonly string[] = ['e4', 'f5', 'Qh5+', 'g6', 'Qxg6+'];
+    const before: GameRecord = {
+      ...newGame('w', 3),
+      segments: [{ startFen: START_FEN, sanMoves: moves }],
+    };
+    const previous: GameRecord = {
+      ...before,
+      segments: [{ startFen: START_FEN, sanMoves: moves.slice(0, 4) }],
+    };
 
     expect(soundForChange(snapshot(previous), snapshot(before))).toBe('capture');
   });

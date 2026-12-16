@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { START_FEN } from '../game/game';
 import type { GameRecord } from '../game/game';
 import {
   DEFAULT_SETTINGS,
@@ -71,6 +72,23 @@ function entry(data: unknown, version: unknown = 1): string {
 }
 
 const GAME: GameRecord = {
+  playerColor: 'b',
+  levelId: 3,
+  segments: [{ startFen: START_FEN, sanMoves: ['e4', 'e5', 'Nf3'] }],
+  resigned: false,
+};
+
+const EDITED_GAME: GameRecord = {
+  playerColor: 'w',
+  levelId: 2,
+  segments: [
+    { startFen: START_FEN, sanMoves: ['e4', 'e5'] },
+    { startFen: 'rnb1kbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', sanMoves: ['Nf3'] },
+  ],
+  resigned: false,
+};
+
+const OLD_GAME: Readonly<Record<string, unknown>> = {
   playerColor: 'b',
   levelId: 3,
   sanMoves: ['e4', 'e5', 'Nf3'],
@@ -216,7 +234,29 @@ describe('game storage', () => {
     const game: GameRecord | null = loadGame(store);
 
     expect(game).not.toBe(GAME);
-    expect(game?.sanMoves).not.toBe(GAME.sanMoves);
+    expect(game?.segments).not.toBe(GAME.segments);
+    expect(game?.segments[0]?.sanMoves).not.toBe(GAME.segments[0]?.sanMoves);
+  });
+
+  it('should load an old saved game as one segment when it has sanMoves', () => {
+    const store: MemoryStore = new MemoryStore();
+    store.setItem(
+      GAME_KEY,
+      entry({ playerColor: 'b', levelId: 3, sanMoves: ['e4', 'e5', 'Nf3'], resigned: false }),
+    );
+
+    const game: GameRecord | null = loadGame(store);
+
+    expect(game).toEqual(GAME);
+  });
+
+  it('should save and load a segmented game when it has an edit', () => {
+    const store: MemoryStore = new MemoryStore();
+
+    saveGame(store, EDITED_GAME);
+
+    expect(JSON.parse(store.getItem(GAME_KEY) ?? '').data.segments).toHaveLength(2);
+    expect(loadGame(store)).toEqual(EDITED_GAME);
   });
 
   it.each<[string, string]>([
@@ -230,11 +270,31 @@ describe('game storage', () => {
     ['levelId is below 1', entry({ ...GAME, levelId: 0 })],
     ['levelId is above 8', entry({ ...GAME, levelId: 9 })],
     ['levelId has the wrong type', entry({ ...GAME, levelId: '3' })],
-    ['sanMoves is not an array', entry({ ...GAME, sanMoves: 'e4 e5' })],
-    ['sanMoves holds a non-string', entry({ ...GAME, sanMoves: ['e4', 5] })],
-    ['the move list does not replay', entry({ ...GAME, sanMoves: ['e4', 'Qh7'] })],
+    ['sanMoves is not an array', entry({ ...OLD_GAME, sanMoves: 'e4 e5' })],
+    ['sanMoves holds a non-string', entry({ ...OLD_GAME, sanMoves: ['e4', 5] })],
+    ['the old move list does not replay', entry({ ...OLD_GAME, sanMoves: ['e4', 'Qh7'] })],
+    ['segments is not an array', entry({ ...GAME, segments: 'e4 e5' })],
+    ['segments is empty', entry({ ...GAME, segments: [] })],
+    ['a segment is not an object', entry({ ...GAME, segments: ['e4'] })],
+    ['a segment has no startFen', entry({ ...GAME, segments: [{ sanMoves: [] }] })],
+    [
+      'a segment has a non-string move',
+      entry({ ...GAME, segments: [{ startFen: START_FEN, sanMoves: [5] }] }),
+    ],
+    [
+      'a segment start is not a position',
+      entry({ ...GAME, segments: [{ startFen: 'nope', sanMoves: [] }] }),
+    ],
+    [
+      'a segment move list does not replay',
+      entry({ ...GAME, segments: [{ startFen: START_FEN, sanMoves: ['Qh7'] }] }),
+    ],
+    [
+      'neither segments nor sanMoves is present',
+      entry({ playerColor: 'b', levelId: 3, resigned: false }),
+    ],
     ['resigned has the wrong type', entry({ ...GAME, resigned: 'no' })],
-    ['resigned is missing', entry({ playerColor: 'w', levelId: 1, sanMoves: [] })],
+    ['resigned is missing', entry({ playerColor: 'w', levelId: 1, segments: GAME.segments })],
   ])('should return null and remove the entry when %s', (_reason: string, raw: string) => {
     const store: MemoryStore = new MemoryStore();
     store.setItem(GAME_KEY, raw);

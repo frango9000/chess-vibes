@@ -1,18 +1,19 @@
 import { Chess } from 'chess.js';
 import type { Move, Square } from 'chess.js';
 import { describe, expect, it } from 'vitest';
-import { newGame, positionOf } from './game';
+import { START_FEN, newGame, positionOf } from './game';
 import type { GameRecord, MoveInput, Position } from './game';
 import { previewMoves, riskyDestinations } from './hints';
 
 function positionAfter(...sanMoves: readonly string[]): Position {
-  const record: GameRecord = { ...newGame('w', 1), sanMoves };
+  const record: GameRecord = {
+    ...newGame('w', 1),
+    segments: [{ startFen: START_FEN, sanMoves }],
+  };
   return positionOf(record);
 }
 
 type RiskMap = ReadonlyMap<Square, readonly Square[]>;
-
-const START_FEN: string = new Chess().fen();
 
 describe('riskyDestinations', () => {
   it('should map only destinations an enemy piece could capture on when some are safe', () => {
