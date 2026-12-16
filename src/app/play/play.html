@@ -49,6 +49,7 @@
   [lastColorChoice]="store.settings().lastColorChoice"
   [lastLevelId]="store.settings().lastLevelId"
   (started)="onStart($event)"
+  (dismissed)="onNewGameDismissed()"
 />
 <app-settings-dialog />
 <app-game-over-dialog

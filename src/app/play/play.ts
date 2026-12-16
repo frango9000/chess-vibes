@@ -65,6 +65,7 @@ export class Play {
   private readonly confirmDialog: Signal<ConfirmDialog | undefined> = viewChild(ConfirmDialog);
   private pendingConfirmation: (() => void) | null = null;
   private previous: Snapshot | null = null;
+  private gameOverHeldBack: boolean = false;
 
   protected readonly view: Signal<BoardView> = computed((): BoardView => {
     const position: Position | null = this.store.position();
@@ -183,6 +184,7 @@ export class Play {
   }
 
   protected onStart(choice: NewGameChoice): void {
+    this.gameOverHeldBack = false;
     this.sound.unlock();
     this.store.startNewGame(choice.colorChoice, choice.levelId);
   }
@@ -191,6 +193,13 @@ export class Play {
     const action: (() => void) | null = this.pendingConfirmation;
     this.pendingConfirmation = null;
     action?.();
+  }
+
+  protected onNewGameDismissed(): void {
+    if (this.gameOverHeldBack) {
+      this.gameOverHeldBack = false;
+      this.gameOverDialog()?.open();
+    }
   }
 
   protected onConfirmDismissed(): void {
@@ -230,7 +239,9 @@ export class Play {
       if (gameEnded(previous, current)) {
         this.confirmDialog()?.close();
         this.pendingConfirmation = null;
-        if (this.newGameDialog()?.isOpen() !== true) {
+        if (this.newGameDialog()?.isOpen() === true) {
+          this.gameOverHeldBack = true;
+        } else {
           this.gameOverDialog()?.open();
         }
       }

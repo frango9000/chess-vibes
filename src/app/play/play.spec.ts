@@ -523,6 +523,51 @@ describe('Play', () => {
     }
   });
 
+  it('should show the game over dialog when the new game dialog is cancelled after the game ended behind it', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness: Harness = setup(
+        recordOf('b', ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6']),
+        new ReplyGateway('h5f7'),
+      );
+      click(harness, 'new-game');
+      click(harness, 'confirm-yes');
+      await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+      harness.fixture.detectChanges();
+
+      click(harness, 'cancel');
+      await vi.advanceTimersByTimeAsync(0);
+      harness.fixture.detectChanges();
+
+      expect(dialog(harness, 'new-game-dialog').open).toBe(false);
+      expect(dialog(harness, 'game-over-dialog').open).toBe(true);
+      expect(textOf(harness, 'game-over-dialog')).toContain('Checkmate. The computer wins.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should not show the game over dialog again when the new game dialog opened from it is cancelled', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness: Harness = setup(
+        recordOf('b', ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6']),
+        new ReplyGateway('h5f7'),
+      );
+      await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+      harness.fixture.detectChanges();
+      click(harness, 'game-over-new-game');
+
+      click(harness, 'cancel');
+      await vi.advanceTimersByTimeAsync(0);
+      harness.fixture.detectChanges();
+
+      expect(dialog(harness, 'game-over-dialog').open).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('should not act on the old confirmation when the game ended while it was open', async () => {
     vi.useFakeTimers();
     try {

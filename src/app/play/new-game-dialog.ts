@@ -26,6 +26,8 @@ interface ColorOption {
   readonly label: string;
 }
 
+const STARTED: string = 'start';
+
 const COLOR_OPTIONS: readonly ColorOption[] = [
   { value: 'w', label: 'White' },
   { value: 'b', label: 'Black' },
@@ -36,7 +38,13 @@ const COLOR_OPTIONS: readonly ColorOption[] = [
   selector: 'app-new-game-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <dialog #dialog class="dialog" data-testid="new-game-dialog" aria-labelledby="new-game-title">
+    <dialog
+      #dialog
+      class="dialog"
+      data-testid="new-game-dialog"
+      aria-labelledby="new-game-title"
+      (close)="onClosed()"
+    >
       <h2 id="new-game-title" class="dialog__title">New game</h2>
 
       <fieldset class="dialog__field">
@@ -89,6 +97,7 @@ export class NewGameDialog {
   readonly lastColorChoice: InputSignal<ColorChoice> = input<ColorChoice>('w');
   readonly lastLevelId: InputSignal<number> = input<number>(1);
   readonly started: OutputEmitterRef<NewGameChoice> = output<NewGameChoice>();
+  readonly dismissed: OutputEmitterRef<void> = output<void>();
 
   protected readonly colorOptions: readonly ColorOption[] = COLOR_OPTIONS;
   protected readonly levelCount: number = LEVELS.length;
@@ -107,6 +116,7 @@ export class NewGameDialog {
   open(): void {
     this.colorChoice.set(this.lastColorChoice());
     this.levelId.set(this.lastLevelId());
+    this.dialog().nativeElement.returnValue = '';
     this.changeDetector.detectChanges();
     openModal(this.dialog().nativeElement, 'input[type="radio"]:checked');
   }
@@ -121,11 +131,17 @@ export class NewGameDialog {
 
   protected start(): void {
     const choice: NewGameChoice = { colorChoice: this.colorChoice(), levelId: this.levelId() };
-    closeModal(this.dialog().nativeElement);
+    closeModal(this.dialog().nativeElement, STARTED);
     this.started.emit(choice);
   }
 
   protected cancel(): void {
     closeModal(this.dialog().nativeElement);
+  }
+
+  protected onClosed(): void {
+    if (this.dialog().nativeElement.returnValue !== STARTED) {
+      this.dismissed.emit();
+    }
   }
 }
