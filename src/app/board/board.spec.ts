@@ -392,6 +392,19 @@ describe('Board', () => {
       );
     });
 
+    it('should mark a capture in the preview with the oc class when the pointed piece can capture', () => {
+      const harness: Harness = setup(viewOf(recordOf(AFTER_E4_D5)));
+
+      pointer(harness, 'pointermove', 'e4');
+
+      expect(customOf(harness.api)).toEqual(
+        new Map<Key, string>([
+          ['d5', 'preview oc'],
+          ['e5', 'preview'],
+        ]),
+      );
+    });
+
     it('should preview the moves when nobody may move', () => {
       const harness: Harness = setup({ ...viewOf(recordOf([])), movableColor: null });
 

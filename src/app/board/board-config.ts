@@ -18,9 +18,15 @@ export interface HintState {
   readonly risky: readonly Square[];
   readonly attackers: readonly Square[];
   readonly preview: readonly Square[];
+  readonly previewCaptures: readonly Square[];
 }
 
-export const NO_HINTS: HintState = { risky: [], attackers: [], preview: [] };
+export const NO_HINTS: HintState = {
+  risky: [],
+  attackers: [],
+  preview: [],
+  previewCaptures: [],
+};
 
 const FILES: string = 'abcdefgh';
 const BOARD_SQUARES: number = 8;
@@ -68,6 +74,7 @@ export function toHintClasses(hints: HintState): Map<Key, string> {
   add(hints.risky, 'risky');
   add(hints.attackers, 'attacker');
   add(hints.preview, 'preview');
+  add(hints.previewCaptures, 'oc');
   return new Map<Key, string>(
     [...classes].map(([square, names]: [Key, string[]]): [Key, string] => [
       square,
@@ -78,7 +85,7 @@ export function toHintClasses(hints: HintState): Map<Key, string> {
 
 export function sameHints(first: HintState, second: HintState): boolean {
   const key = (hints: HintState): string =>
-    [hints.risky, hints.attackers, hints.preview]
+    [hints.risky, hints.attackers, hints.preview, hints.previewCaptures]
       .map((squares: readonly Square[]): string => squares.join(','))
       .join('|');
   return key(first) === key(second);
@@ -103,6 +110,25 @@ export function squareAt(
   return `${FILES[file]}${rank}` as Square;
 }
 
+function occupiedSquares(fen: string): ReadonlySet<Square> {
+  const occupied: Set<Square> = new Set<Square>();
+  fen
+    .split(' ')[0]
+    .split('/')
+    .forEach((rankText: string, index: number): void => {
+      let file: number = 0;
+      for (const symbol of rankText) {
+        if (/\d/.test(symbol)) {
+          file += Number(symbol);
+        } else {
+          occupied.add(`${FILES[file]}${BOARD_SQUARES - index}` as Square);
+          file += 1;
+        }
+      }
+    });
+  return occupied;
+}
+
 export function hintsFor(
   fen: string,
   held: Square | null,
@@ -114,9 +140,17 @@ export function hintsFor(
       risky: [...risky.keys()],
       attackers: pointed === null ? [] : (risky.get(pointed) ?? []),
       preview: [],
+      previewCaptures: [],
     };
   }
-  return { risky: [], attackers: [], preview: pointed === null ? [] : previewMoves(fen, pointed) };
+  const preview: readonly Square[] = pointed === null ? [] : previewMoves(fen, pointed);
+  const occupied: ReadonlySet<Square> = occupiedSquares(fen);
+  return {
+    risky: [],
+    attackers: [],
+    preview,
+    previewCaptures: preview.filter((square: Square): boolean => occupied.has(square)),
+  };
 }
 
 export function toChessgroundConfig(

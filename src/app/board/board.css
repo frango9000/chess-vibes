@@ -85,6 +85,15 @@ app-board cg-board square.preview {
   );
 }
 
+app-board cg-board square.preview.oc {
+  background-image: radial-gradient(
+    circle closest-side,
+    transparent 0 76%,
+    color-mix(in srgb, var(--ink, #161514) 35%, transparent) calc(76% + 1px) 90%,
+    transparent calc(90% + 1px)
+  );
+}
+
 app-board .promotion-picker {
   position: absolute;
   inset: 0;

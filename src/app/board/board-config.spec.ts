@@ -106,6 +106,7 @@ describe('board config', () => {
         risky: ['c4'],
         attackers: ['d5'],
         preview: [],
+        previewCaptures: [],
       });
 
       expect(classes).toEqual(
@@ -121,9 +122,26 @@ describe('board config', () => {
         risky: ['c4'],
         attackers: ['c4'],
         preview: ['c4'],
+        previewCaptures: [],
       });
 
       expect(classes.get('c4')).toBe('risky attacker preview');
+    });
+
+    it('should add the oc class to preview squares when they are captures', () => {
+      const classes: Map<Key, string> = toHintClasses({
+        risky: [],
+        attackers: [],
+        preview: ['d5', 'e5'],
+        previewCaptures: ['d5'],
+      });
+
+      expect(classes).toEqual(
+        new Map<Key, string>([
+          ['d5', 'preview oc'],
+          ['e5', 'preview'],
+        ]),
+      );
     });
 
     it('should return an empty map when there are no hints', () => {
@@ -172,7 +190,12 @@ describe('board config', () => {
     it('should list the risky squares and the attackers of the pointed square when a piece is held', () => {
       const hints: HintState = hintsFor(startPosition().fen, 'f1', risky, 'c4');
 
-      expect(hints).toEqual({ risky: ['c4', 'a6'], attackers: ['d5'], preview: [] });
+      expect(hints).toEqual({
+        risky: ['c4', 'a6'],
+        attackers: ['d5'],
+        preview: [],
+        previewCaptures: [],
+      });
     });
 
     it('should show no attackers when the pointed square is not risky', () => {
@@ -184,7 +207,21 @@ describe('board config', () => {
     it('should preview the pointed piece when nothing is held', () => {
       const hints: HintState = hintsFor(startPosition().fen, null, new Map(), 'g8');
 
-      expect(hints).toEqual({ risky: [], attackers: [], preview: ['f6', 'h6'] });
+      expect(hints).toEqual({
+        risky: [],
+        attackers: [],
+        preview: ['f6', 'h6'],
+        previewCaptures: [],
+      });
+    });
+
+    it('should flag the occupied squares as captures when the previewed piece can capture', () => {
+      const afterE4D5: string = positionOf({ ...newGame('w', 3), sanMoves: ['e4', 'd5'] }).fen;
+
+      const hints: HintState = hintsFor(afterE4D5, null, new Map(), 'e4');
+
+      expect(hints.preview).toEqual(['d5', 'e5']);
+      expect(hints.previewCaptures).toEqual(['d5']);
     });
 
     it('should show nothing when nothing is held and nothing is pointed at', () => {
@@ -194,11 +231,12 @@ describe('board config', () => {
 
   describe('sameHints', () => {
     it('should compare the squares in each list when two states are given', () => {
-      const one: HintState = { risky: ['c4'], attackers: [], preview: [] };
+      const one: HintState = { risky: ['c4'], attackers: [], preview: [], previewCaptures: [] };
 
-      expect(sameHints(one, { risky: ['c4'], attackers: [], preview: [] })).toBe(true);
-      expect(sameHints(one, { risky: [], attackers: ['c4'], preview: [] })).toBe(false);
+      expect(sameHints(one, { ...one })).toBe(true);
+      expect(sameHints(one, { ...one, risky: [], attackers: ['c4'] })).toBe(false);
       expect(sameHints(one, NO_HINTS)).toBe(false);
+      expect(sameHints(NO_HINTS, { ...NO_HINTS, previewCaptures: ['d5'] })).toBe(false);
     });
   });
 
