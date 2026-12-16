@@ -101,7 +101,7 @@ describe('PlayStore', () => {
   });
 
   it('should have no game when storage is empty', () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
 
     store.restore();
 
@@ -114,7 +114,7 @@ describe('PlayStore', () => {
   });
 
   it('should save the game when the player moves', () => {
-    const { store, storage } = setup();
+    const { store, storage }: Fixture = setup();
     store.startNewGame('w', 1);
 
     store.playerMove(E2E4);
@@ -123,31 +123,56 @@ describe('PlayStore', () => {
     expect(loadGame(storage)?.sanMoves).toEqual(['e4']);
   });
 
-  it("should apply the computer's reply only after 500 ms when the engine answers at once", async () => {
-    const { store, gateway } = setup();
+  it('should be thinking when the player has moved and the computer has not answered', () => {
+    const { store }: Fixture = setup();
+    store.startNewGame('w', 1);
+
+    store.playerMove(E2E4);
+
+    expect(store.thinking()).toBe(true);
+  });
+
+  it('should keep thinking when the engine answers at once and 500 ms have not passed', async () => {
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
-    expect(store.thinking()).toBe(true);
 
     gateway.answer(0, 'e7e5');
     await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS - 1);
 
     expect(sanMoves(store)).toEqual(['e4']);
     expect(store.thinking()).toBe(true);
+  });
 
-    await vi.advanceTimersByTimeAsync(1);
+  it("should apply the computer's reply when the engine answers at once and 500 ms have passed", async () => {
+    const { store, gateway }: Fixture = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    gateway.answer(0, 'e7e5');
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
 
     expect(sanMoves(store)).toEqual(['e4', 'e5']);
     expect(store.thinking()).toBe(false);
   });
 
-  it('should apply the reply at once when the engine answers after 500 ms', async () => {
-    const { store, gateway } = setup();
+  it('should keep the old position when the engine has not answered after 500 ms', async () => {
+    const { store }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
     await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS + 200);
+
     expect(sanMoves(store)).toEqual(['e4']);
+    expect(store.thinking()).toBe(true);
+  });
+
+  it('should apply the reply at once when the engine answers after 500 ms', async () => {
+    const { store, gateway }: Fixture = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+
+    await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS + 200);
     gateway.answer(0, 'e7e5');
     await vi.advanceTimersByTimeAsync(0);
 
@@ -156,7 +181,7 @@ describe('PlayStore', () => {
   });
 
   it('should save the reply when the computer has moved', async () => {
-    const { store, gateway, storage } = setup();
+    const { store, gateway, storage }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -167,21 +192,28 @@ describe('PlayStore', () => {
   });
 
   it('should let the computer move first when the player is black', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
 
     store.startNewGame('b', 1);
 
     expect(store.thinking()).toBe(true);
     expect(gateway.searches).toHaveLength(1);
     expect(gateway.searches[0].request.fen).toBe(START_FEN);
+  });
+
+  it("should apply the computer's first move when the player is black and the engine answers", async () => {
+    const { store, gateway }: Fixture = setup();
+    store.startNewGame('b', 1);
+
     gateway.answer(0, 'e2e4');
     await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+
     expect(sanMoves(store)).toEqual(['e4']);
     expect(store.thinking()).toBe(false);
   });
 
   it('should choose white from the random source when the choice is random and the roll is under 0.5', () => {
-    const { store, gateway } = setup([0.49]);
+    const { store, gateway }: Fixture = setup([0.49]);
 
     store.startNewGame('random', 1);
 
@@ -190,7 +222,7 @@ describe('PlayStore', () => {
   });
 
   it('should choose black from the random source when the choice is random and the roll is 0.5 or more', () => {
-    const { store, gateway } = setup([0.5]);
+    const { store, gateway }: Fixture = setup([0.5]);
 
     store.startNewGame('random', 1);
 
@@ -201,14 +233,23 @@ describe('PlayStore', () => {
   it('should move for the computer when a restored game has the computer to move', async () => {
     const storage: MemoryStore = new MemoryStore();
     seedGame(storage, { playerColor: 'b', levelId: 1, sanMoves: [], resigned: false });
-    const { store, gateway } = setup([], storage);
+    const { store, gateway }: Fixture = setup([], storage);
 
     store.restore();
 
     expect(store.thinking()).toBe(true);
     expect(gateway.searches).toHaveLength(1);
+  });
+
+  it('should apply and save the engine move when a restored game had the computer to move', async () => {
+    const storage: MemoryStore = new MemoryStore();
+    seedGame(storage, { playerColor: 'b', levelId: 1, sanMoves: [], resigned: false });
+    const { store, gateway }: Fixture = setup([], storage);
+    store.restore();
+
     gateway.answer(0, 'd2d4');
     await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+
     expect(sanMoves(store)).toEqual(['d4']);
     expect(loadGame(storage)?.sanMoves).toEqual(['d4']);
   });
@@ -216,7 +257,7 @@ describe('PlayStore', () => {
   it('should not ask the engine when a restored game has the player to move', () => {
     const storage: MemoryStore = new MemoryStore();
     seedGame(storage, { playerColor: 'w', levelId: 1, sanMoves: [], resigned: false });
-    const { store, gateway } = setup([], storage);
+    const { store, gateway }: Fixture = setup([], storage);
 
     store.restore();
 
@@ -233,7 +274,7 @@ describe('PlayStore', () => {
       sanMoves: [...FOOLS_MATE_BEFORE_MATE, 'Qh4#'],
       resigned: false,
     });
-    const { store, gateway } = setup([], storage);
+    const { store, gateway }: Fixture = setup([], storage);
 
     store.restore();
 
@@ -243,7 +284,7 @@ describe('PlayStore', () => {
   });
 
   it('should ignore a board move when the computer is thinking', () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -262,7 +303,7 @@ describe('PlayStore', () => {
       sanMoves: [...FOOLS_MATE_BEFORE_MATE, 'Qh4#'],
       resigned: false,
     });
-    const { store, gateway } = setup([], storage);
+    const { store, gateway }: Fixture = setup([], storage);
     store.restore();
 
     store.playerMove(E2E4);
@@ -272,7 +313,7 @@ describe('PlayStore', () => {
   });
 
   it('should ignore a board move when there is no game', () => {
-    const { store } = setup();
+    const { store }: Fixture = setup();
     store.restore();
 
     store.playerMove(E2E4);
@@ -281,7 +322,7 @@ describe('PlayStore', () => {
   });
 
   it('should ignore a board move when it is illegal', () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
 
     store.playerMove(fromUci('e2e5'));
@@ -292,7 +333,7 @@ describe('PlayStore', () => {
   });
 
   it("should ignore the engine's answer when the player takes back during thinking", async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -308,7 +349,7 @@ describe('PlayStore', () => {
   });
 
   it('should take back the player move and the reply when the computer has answered', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
     gateway.answer(0, 'e7e5');
@@ -322,7 +363,7 @@ describe('PlayStore', () => {
   });
 
   it('should do nothing when taking back with nothing to take back during thinking', () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('b', 1);
 
     store.takeBack();
@@ -332,7 +373,7 @@ describe('PlayStore', () => {
   });
 
   it('should discard the pending reply when a new game starts during thinking', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -347,7 +388,7 @@ describe('PlayStore', () => {
   });
 
   it('should cancel the search when the player resigns during thinking', async () => {
-    const { store, gateway, storage } = setup();
+    const { store, gateway, storage }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -370,7 +411,7 @@ describe('PlayStore', () => {
       sanMoves: [...FOOLS_MATE_BEFORE_MATE],
       resigned: false,
     });
-    const { store, gateway } = setup([], storage);
+    const { store, gateway }: Fixture = setup([], storage);
     store.restore();
 
     store.playerMove(fromUci('d8h4'));
@@ -381,7 +422,7 @@ describe('PlayStore', () => {
   });
 
   it('should set engineError and stop thinking when the search fails', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -394,7 +435,7 @@ describe('PlayStore', () => {
   });
 
   it('should search again and clear the error when the engine is retried', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
     gateway.fail(0, new EngineError('worker crashed'));
@@ -405,14 +446,25 @@ describe('PlayStore', () => {
     expect(store.engineError()).toBe(false);
     expect(store.thinking()).toBe(true);
     expect(gateway.searches).toHaveLength(2);
+  });
+
+  it("should apply the computer's reply when the retried search answers", async () => {
+    const { store, gateway }: Fixture = setup();
+    store.startNewGame('w', 1);
+    store.playerMove(E2E4);
+    gateway.fail(0, new EngineError('worker crashed'));
+    await vi.advanceTimersByTimeAsync(0);
+    store.retryEngine();
+
     gateway.answer(1, 'e7e5');
     await vi.advanceTimersByTimeAsync(MIN_REPLY_DELAY_MS);
+
     expect(sanMoves(store)).toEqual(['e4', 'e5']);
     expect(store.thinking()).toBe(false);
   });
 
   it('should not search when the engine is retried without an error', () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
 
     store.retryEngine();
@@ -422,7 +474,7 @@ describe('PlayStore', () => {
   });
 
   it('should set engineError when the engine answers with an illegal move', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -434,7 +486,7 @@ describe('PlayStore', () => {
   });
 
   it('should not report an error when a search that was cancelled by the player fails late', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -446,7 +498,7 @@ describe('PlayStore', () => {
   });
 
   it('should ignore a late engine failure when the player took back', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
 
@@ -458,7 +510,7 @@ describe('PlayStore', () => {
   });
 
   it('should clear the error when the player starts a new game after a failure', async () => {
-    const { store, gateway } = setup();
+    const { store, gateway }: Fixture = setup();
     store.startNewGame('w', 1);
     store.playerMove(E2E4);
     gateway.fail(0, new EngineError('worker crashed'));
@@ -471,7 +523,7 @@ describe('PlayStore', () => {
   });
 
   it('should keep playing when saving fails', async () => {
-    const { store, gateway } = setup([], new FullStore());
+    const { store, gateway }: Fixture = setup([], new FullStore());
     store.startNewGame('w', 1);
 
     store.playerMove(E2E4);
@@ -482,7 +534,7 @@ describe('PlayStore', () => {
   });
 
   it("should use the player's colour as the orientation when the board is not flipped", () => {
-    const { store } = setup();
+    const { store }: Fixture = setup();
 
     store.startNewGame('b', 1);
 
@@ -490,7 +542,7 @@ describe('PlayStore', () => {
   });
 
   it('should reverse the orientation when the board is flipped', () => {
-    const { store } = setup();
+    const { store }: Fixture = setup();
     store.startNewGame('b', 1);
 
     store.updateSettings({ boardFlipped: true });
@@ -499,13 +551,13 @@ describe('PlayStore', () => {
   });
 
   it('should orient the board for white when there is no game', () => {
-    const { store } = setup();
+    const { store }: Fixture = setup();
 
     expect(store.orientation()).toBe('w');
   });
 
   it('should store the level and colour choice as the last used ones when a game starts', () => {
-    const { store, storage } = setup([0.1]);
+    const { store, storage }: Fixture = setup([0.1]);
 
     store.startNewGame('random', 3);
 
@@ -516,7 +568,7 @@ describe('PlayStore', () => {
   });
 
   it('should save and expose the patch when settings are updated', () => {
-    const { store, storage } = setup();
+    const { store, storage }: Fixture = setup();
 
     store.updateSettings({ soundOn: false });
 
@@ -534,14 +586,14 @@ describe('PlayStore', () => {
     };
     saveSettings(storage, saved);
 
-    const { store } = setup([], storage);
+    const { store }: Fixture = setup([], storage);
     store.restore();
 
     expect(store.settings()).toEqual(saved);
   });
 
   it('should expose the level of the game when a game is running', () => {
-    const { store } = setup();
+    const { store }: Fixture = setup();
 
     store.startNewGame('w', 5);
 

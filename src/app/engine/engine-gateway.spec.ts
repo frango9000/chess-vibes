@@ -3,7 +3,7 @@ import { ENGINE_TIMEOUT_MS, EngineError, SearchCancelledError } from '../core/en
 import type { SearchRequest, SearchResult } from '../core/engine/uci-client';
 import { BrowserEngineGateway, ENGINE_WORKER_FACTORY } from './engine-gateway';
 
-type Behaviour = 'answer' | 'crash-on-go' | 'silent';
+type Behaviour = 'answer' | 'crash-on-uci' | 'crash-on-go' | 'silent';
 
 class FakeWorker extends EventTarget {
   readonly posted: string[] = [];
@@ -19,7 +19,7 @@ class FakeWorker extends EventTarget {
       return;
     }
     if (message === 'uci') {
-      this.emit('uciok');
+      this.respondToUci();
     }
     if (message.startsWith('go')) {
       this.respondToGo();
@@ -32,6 +32,14 @@ class FakeWorker extends EventTarget {
 
   crash(message: string): void {
     this.dispatchEvent(new ErrorEvent('error', { message }));
+  }
+
+  private respondToUci(): void {
+    if (this.behaviour === 'crash-on-uci') {
+      this.crash('wasm failed to compile');
+      return;
+    }
+    this.emit('uciok');
   }
 
   private respondToGo(): void {
@@ -54,22 +62,20 @@ const REQUEST: SearchRequest = {
   limit: { depth: 1 },
 };
 
-function gatewayWith(behaviours: readonly Behaviour[]): {
-  gateway: BrowserEngineGateway;
-  workers: FakeWorker[];
-} {
+interface Fixture {
+  readonly gateway: BrowserEngineGateway;
+  readonly workers: FakeWorker[];
+}
+
+function gatewayWith(behaviours: readonly Behaviour[], factory?: () => Worker): Fixture {
   const workers: FakeWorker[] = [];
+  const defaultFactory: () => Worker = (): Worker => {
+    const worker: FakeWorker = new FakeWorker(behaviours[workers.length] ?? 'answer');
+    workers.push(worker);
+    return worker as unknown as Worker;
+  };
   TestBed.configureTestingModule({
-    providers: [
-      {
-        provide: ENGINE_WORKER_FACTORY,
-        useValue: (): Worker => {
-          const worker: FakeWorker = new FakeWorker(behaviours[workers.length] ?? 'answer');
-          workers.push(worker);
-          return worker as unknown as Worker;
-        },
-      },
-    ],
+    providers: [{ provide: ENGINE_WORKER_FACTORY, useValue: factory ?? defaultFactory }],
   });
   return { gateway: TestBed.inject(BrowserEngineGateway), workers };
 }
@@ -80,8 +86,7 @@ describe('BrowserEngineGateway', () => {
   });
 
   it('should start one worker when the first search runs', async () => {
-    const { gateway, workers } = gatewayWith(['answer']);
-    expect(workers).toHaveLength(0);
+    const { gateway, workers }: Fixture = gatewayWith(['answer']);
 
     const first: SearchResult = await gateway.search(REQUEST);
     const second: SearchResult = await gateway.search(REQUEST);
@@ -91,8 +96,33 @@ describe('BrowserEngineGateway', () => {
     expect(workers).toHaveLength(1);
   });
 
+  it('should not start a worker when no search has run', () => {
+    const { workers }: Fixture = gatewayWith(['answer']);
+
+    expect(workers).toHaveLength(0);
+  });
+
+  it('should start a fresh worker when a search follows a failed start up', async () => {
+    const { gateway, workers }: Fixture = gatewayWith(['crash-on-uci', 'answer']);
+
+    await expect(gateway.search(REQUEST)).rejects.toBeInstanceOf(EngineError);
+    const result: SearchResult = await gateway.search(REQUEST);
+
+    expect(result.bestMove).toBe('e2e4');
+    expect(workers).toHaveLength(2);
+    expect(workers[0].terminated).toBe(true);
+  });
+
+  it('should reject with an EngineError when the worker cannot be created', async () => {
+    const { gateway }: Fixture = gatewayWith([], (): Worker => {
+      throw new Error('Worker is not defined');
+    });
+
+    await expect(gateway.search(REQUEST)).rejects.toBeInstanceOf(EngineError);
+  });
+
   it('should start a fresh worker when a search follows an EngineError', async () => {
-    const { gateway, workers } = gatewayWith(['crash-on-go', 'answer']);
+    const { gateway, workers }: Fixture = gatewayWith(['crash-on-go', 'answer']);
 
     await expect(gateway.search(REQUEST)).rejects.toBeInstanceOf(EngineError);
     const result: SearchResult = await gateway.search(REQUEST);
@@ -104,7 +134,7 @@ describe('BrowserEngineGateway', () => {
   });
 
   it('should start a fresh worker when the worker crashed while idle', async () => {
-    const { gateway, workers } = gatewayWith(['answer', 'answer']);
+    const { gateway, workers }: Fixture = gatewayWith(['answer', 'answer']);
     await gateway.search(REQUEST);
 
     workers[0].crash('out of memory');
@@ -117,7 +147,7 @@ describe('BrowserEngineGateway', () => {
 
   it('should fail within the engine timeout and drop the worker when the engine never answers', async () => {
     vi.useFakeTimers();
-    const { gateway, workers } = gatewayWith(['silent']);
+    const { gateway, workers }: Fixture = gatewayWith(['silent']);
     const outcome: Promise<unknown> = gateway.search(REQUEST).catch((error: unknown) => error);
 
     await vi.advanceTimersByTimeAsync(ENGINE_TIMEOUT_MS);
@@ -127,7 +157,7 @@ describe('BrowserEngineGateway', () => {
   });
 
   it('should not send a search to the engine when it is cancelled during start up', async () => {
-    const { gateway, workers } = gatewayWith(['answer']);
+    const { gateway, workers }: Fixture = gatewayWith(['answer']);
     const outcome: Promise<unknown> = gateway.search(REQUEST).catch((error: unknown) => error);
 
     gateway.cancel();
