@@ -1,7 +1,16 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './helpers';
+import {
+  REPLY_TIMEOUT_MS,
+  expect,
+  moveCells,
+  movePiece,
+  startGame,
+  test,
+  waitForOfflineReady,
+} from './helpers';
 
 const ENGINE_URL: string = 'engine/stockfish-19-lite-single.js';
+const ENGINE_LEVEL: number = 5;
 const BEST_MOVE_PATTERN: RegExp = /^bestmove [a-h][1-8][a-h][1-8]/;
 
 async function bestMoveFromWorker(page: Page): Promise<string> {
@@ -40,22 +49,28 @@ test('should return a best move from the engine worker when offline after the fi
 }) => {
   test.skip(browserName !== 'chromium', 'service worker offline check runs in Chromium only');
   test.setTimeout(60_000);
-  await page.goto('./');
-  await page.evaluate(async (): Promise<void> => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.reload();
-  await page.waitForFunction(
-    async (): Promise<boolean> =>
-      navigator.serviceWorker.controller !== null &&
-      (await caches.match('engine/stockfish-19-lite-single.wasm')) !== undefined,
-    undefined,
-    { timeout: 45_000 },
-  );
+  await waitForOfflineReady(page);
 
   await context.setOffline(true);
   await page.reload();
   const bestMove: string = await bestMoveFromWorker(page);
 
   expect(bestMove).toMatch(BEST_MOVE_PATTERN);
+});
+
+test('should play the engine reply through the app when offline after the first visit', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'service worker offline check runs in Chromium only');
+  test.setTimeout(90_000);
+  await waitForOfflineReady(page);
+  await context.setOffline(true);
+  await startGame(page, 'w', ENGINE_LEVEL);
+
+  await movePiece(page, 'e2', 'e4', 'w');
+
+  await expect(moveCells(page)).toHaveCount(2, { timeout: REPLY_TIMEOUT_MS });
+  await expect(page.getByTestId('engine-error')).toBeHidden();
 });

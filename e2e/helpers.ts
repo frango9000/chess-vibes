@@ -103,3 +103,18 @@ export async function seedGame(page: Page, record: SeedRecord): Promise<void> {
   await expect(page.getByTestId('new-game-dialog')).toBeHidden();
   await expect(moveCells(page)).toHaveCount(record.sanMoves.length);
 }
+
+export async function waitForOfflineReady(page: Page): Promise<void> {
+  await page.goto('./');
+  await page.evaluate(async (): Promise<void> => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await page.waitForFunction(
+    async (): Promise<boolean> =>
+      navigator.serviceWorker.controller !== null &&
+      (await caches.match('engine/stockfish-19-lite-single.wasm')) !== undefined,
+    undefined,
+    { timeout: 45_000 },
+  );
+}

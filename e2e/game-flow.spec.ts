@@ -8,6 +8,7 @@ import {
   test,
 } from './helpers';
 
+const ENGINE_LEVEL: number = 5;
 const PROMOTION_MOVES: readonly string[] = ['h4', 'g5', 'hxg5', 'h6', 'gxh6', 'Bg7', 'hxg7', 'Nf6'];
 
 test("should show the computer's reply when the player moves on level 1", async ({ page }) => {
@@ -17,6 +18,17 @@ test("should show the computer's reply when the player moves on level 1", async 
 
   await expect(moveCells(page).first()).toHaveText('e4');
   await expect(moveCells(page)).toHaveCount(2, { timeout: REPLY_TIMEOUT_MS });
+});
+
+test('should get every reply from the engine when the player moves on level 5', async ({
+  page,
+}) => {
+  await startGame(page, 'w', ENGINE_LEVEL);
+
+  await movePiece(page, 'e2', 'e4', 'w');
+
+  await expect(moveCells(page)).toHaveCount(2, { timeout: REPLY_TIMEOUT_MS });
+  await expect(page.getByTestId('engine-error')).toBeHidden();
 });
 
 test('should remove only the last two moves when take back is used', async ({ page }) => {
