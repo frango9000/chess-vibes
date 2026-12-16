@@ -810,6 +810,45 @@ describe('Board', () => {
       expect(editMenus(harness.fixture)[0].getAttribute('aria-label')).toBe('Edit square a1');
     });
 
+    it('should not emit a move when a long press starts on a destination of the selected piece', () => {
+      vi.useFakeTimers();
+      const view: BoardView = viewOf(recordOf([]));
+      const harness: Harness = setup(view, undefined, true);
+      pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
+      userMove(harness, 'e2', 'e4');
+
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      harness.fixture.detectChanges();
+      pointer(harness, 'pointerup', 'e4', 'w', 'touch');
+
+      expect(harness.moves).toEqual([]);
+      expect(editMenus(harness.fixture)[0].getAttribute('aria-label')).toBe('Edit square e4');
+      expect(lastSetConfig(harness.api).fen).toBe(view.fen);
+    });
+
+    it('should emit the move on release when a short tap lands on a destination in debug mode', () => {
+      vi.useFakeTimers();
+      const harness: Harness = setup(viewOf(recordOf([])), undefined, true);
+      pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
+      userMove(harness, 'e2', 'e4');
+      const beforeRelease: readonly MoveInput[] = [...harness.moves];
+
+      pointer(harness, 'pointerup', 'e4', 'w', 'touch');
+
+      expect(beforeRelease).toEqual([]);
+      expect(harness.moves).toEqual([{ from: 'e2', to: 'e4' }]);
+      expect(editMenus(harness.fixture)).toHaveLength(0);
+    });
+
+    it('should emit a touch move at once when debug mode is off', () => {
+      const harness: Harness = setup(viewOf(recordOf([])));
+      pointer(harness, 'pointerdown', 'e4', 'w', 'touch');
+
+      userMove(harness, 'e2', 'e4');
+
+      expect(harness.moves).toEqual([{ from: 'e2', to: 'e4' }]);
+    });
+
     it('should clear the hint marks when the menu opens', () => {
       const harness: Harness = setup(viewOf(recordOf(['e4', 'd5'])), undefined, true);
       hold(harness, 'f1');

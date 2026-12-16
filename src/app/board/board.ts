@@ -60,6 +60,11 @@ const PIECE_LABELS: Readonly<Record<PromotionPiece, string>> = {
   n: 'Knight',
 };
 
+interface UserMove {
+  readonly from: Square;
+  readonly to: Square;
+}
+
 interface Press {
   readonly pointerId: number;
   readonly x: number;
@@ -163,6 +168,7 @@ export class Board {
   private pointed: Square | null = null;
   private press: Press | null = null;
   private pressTimer: ReturnType<typeof setTimeout> | null = null;
+  private heldMove: UserMove | null = null;
 
   constructor() {
     afterNextRender((): void => {
@@ -181,6 +187,7 @@ export class Board {
       }
     });
     inject(DestroyRef).onDestroy((): void => {
+      this.heldMove = null;
       this.endPress();
       this.api?.destroy();
       this.api = null;
@@ -249,6 +256,11 @@ export class Board {
       this.pressTimer = null;
     }
     this.press = null;
+    const held: UserMove | null = this.heldMove;
+    this.heldMove = null;
+    if (held !== null) {
+      this.playUserMove(held.from, held.to);
+    }
   }
 
   protected onPicked(square: Square, piece: EditPiece): void {
@@ -316,6 +328,7 @@ export class Board {
       this.pressTimer = null;
     }
     this.press = { ...press, opened: true };
+    this.heldMove = null;
     this.openMenu(press.square);
   }
 
@@ -372,6 +385,14 @@ export class Board {
   }
 
   private handleUserMove(from: Square, to: Square): void {
+    if (this.debug() && this.press !== null && !this.press.opened) {
+      this.heldMove = { from, to };
+      return;
+    }
+    this.playUserMove(from, to);
+  }
+
+  private playUserMove(from: Square, to: Square): void {
     if (this.api === null) {
       return;
     }
