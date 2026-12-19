@@ -1,0 +1,184 @@
+app-board {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+app-board .board-host {
+  width: 100%;
+  height: 100%;
+}
+
+/* chessground sets cg-container's size inline, rounded down to a multiple of 8 device pixels,
+   which leaves up to 7px of empty margin beside the board. Fill the host instead; squares may
+   then be fractional widths, and chessground reads the real size from cg-board's bounds. */
+app-board cg-container {
+  width: 100% !important;
+  height: 100% !important;
+  outline: 2px solid var(--ink);
+}
+
+app-board cg-board {
+  background-color: var(--board-dark, #b7b1a4);
+  background-image: conic-gradient(
+    transparent 25%,
+    var(--board-light, #fbf9f3) 0 50%,
+    transparent 0 75%,
+    var(--board-light, #fbf9f3) 0
+  );
+  background-size: 25% 25%;
+}
+
+app-board cg-board square.last-move {
+  background-color: color-mix(in srgb, var(--ink, #161514) 12%, transparent);
+}
+
+app-board cg-board square.selected {
+  background-color: var(--panel, #ebe5d8);
+}
+
+app-board cg-board square.check {
+  background-image: radial-gradient(
+    ellipse at center,
+    var(--accent, #c8321f) 0%,
+    color-mix(in srgb, var(--accent, #c8321f) 80%, transparent) 25%,
+    transparent 89%
+  );
+}
+
+app-board cg-board square.move-dest {
+  background-image: radial-gradient(
+    circle closest-side,
+    var(--ink, #161514) 0 26%,
+    transparent calc(26% + 1px)
+  );
+  cursor: pointer;
+}
+
+app-board cg-board square.move-dest.oc {
+  background-image: radial-gradient(
+    circle closest-side,
+    transparent 0 76%,
+    var(--ink, #161514) calc(76% + 1px) 90%,
+    transparent calc(90% + 1px)
+  );
+}
+
+app-board cg-board square.move-dest.risky {
+  background-image: radial-gradient(
+    circle closest-side,
+    var(--accent, #c8321f) 0 26%,
+    transparent calc(26% + 1px)
+  );
+}
+
+app-board cg-board square.move-dest.oc.risky {
+  background-image: radial-gradient(
+    circle closest-side,
+    transparent 0 76%,
+    var(--accent, #c8321f) calc(76% + 1px) 90%,
+    transparent calc(90% + 1px)
+  );
+}
+
+app-board cg-board square.attacker {
+  box-shadow: inset 0 0 0 3px var(--accent, #c8321f);
+}
+
+app-board cg-board square.preview {
+  background-image: radial-gradient(
+    circle closest-side,
+    color-mix(in srgb, var(--ink, #161514) 35%, transparent) 0 26%,
+    transparent calc(26% + 1px)
+  );
+}
+
+app-board cg-board square.preview.oc {
+  background-image: radial-gradient(
+    circle closest-side,
+    transparent 0 76%,
+    color-mix(in srgb, var(--ink, #161514) 35%, transparent) calc(76% + 1px) 90%,
+    transparent calc(90% + 1px)
+  );
+}
+
+app-board .promotion-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  background: rgb(0 0 0 / 55%);
+}
+
+app-board .promotion-picker button {
+  min-width: 6rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+app-board.debug .board-host {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+app-board .edit-menu {
+  --edit-menu-width: min(80%, 18rem);
+  --piece-image-size: 100%;
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: var(--edit-menu-width);
+  padding: 0.25rem;
+  border: 2px solid var(--ink, #161514);
+  background: var(--panel, #ebe5d8);
+  color: var(--ink, #161514);
+  font-family: var(--font-ui);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink, #161514) 35%, transparent);
+}
+
+app-board .edit-menu .edit-pieces {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.125rem;
+}
+
+app-board .edit-menu button {
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: var(--paper, #f6f2e9);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+app-board .edit-menu .edit-pieces button {
+  aspect-ratio: 1 / 1;
+  padding: 0.125rem;
+}
+
+app-board .edit-menu .edit-empty {
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+app-board .edit-menu button:hover,
+app-board .edit-menu button:focus-visible {
+  border-color: var(--accent, #c8321f);
+  outline: none;
+}

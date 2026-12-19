@@ -1,0 +1,13 @@
+:root {
+  --paper: #f6f2e9;
+  --ink: #161514;
+  --ink-soft: #5c5a55;
+  --panel: #ebe5d8;
+  --accent: #c8321f;
+  --on-accent: #ffffff;
+  --board-light: #fbf9f3;
+  --board-dark: #b7b1a4;
+  --font-masthead: 'Playfair Display', serif;
+  --font-moves: 'Courier Prime', monospace;
+  --font-ui: system-ui, sans-serif;
+}
